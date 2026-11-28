@@ -8,6 +8,7 @@ const props = defineProps<{
   origin: string;
   material: string;
   focus: string;
+  mistakesOnly?: boolean;
   singleCount: number;
   shortCount: number;
 }>();
@@ -16,7 +17,7 @@ const router = useRouter(),
 const size = ref(10),
   busy = ref(false),
   error = ref("");
-const kind = ref<PracticeKind>("SINGLE");
+const kind = ref<PracticeKind>(props.mistakesOnly && !props.singleCount && props.shortCount > 0 ? "SHORT" : "SINGLE");
 const available = computed(() => (kind.value === "SINGLE" ? props.singleCount : props.shortCount));
 const label = computed(() => (kind.value === "SINGLE" ? "单选" : "简答"));
 const limit = computed(() => Math.min(100, available.value));
@@ -35,7 +36,7 @@ function location(id: string, mode: PracticeKind) {
   const { qOrigin, qFocus, qMaterial, qPage } = route.query;
   return {
     path: "/courses/" + props.courseId + (mode === "SHORT" ? "/short-practices/" : "/practices/") + id,
-    query: { qOrigin, qFocus, qMaterial, qPage },
+    query: { qOrigin, qFocus, qMaterial, qPage, ...(props.mistakesOnly ? {book:"mistakes", wrongPage:route.query.wrongPage} : {}) },
   };
 }
 async function start() {
@@ -45,6 +46,7 @@ async function start() {
     material: props.material,
     focus: props.focus,
     count: size.value,
+    mistakeScope: props.mistakesOnly ? "ALL" : undefined,
   };
   const key = JSON.stringify([kind.value, body]);
   if (key !== retryBody || !retryId) {
@@ -120,7 +122,7 @@ onBeforeUnmount(() => {
       >
     </form>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <details @toggle="toggle">
+    <details v-if="!mistakesOnly" @toggle="toggle">
       <summary>练习记录</summary>
       <p role="status" v-if="historyBusy">正在加载…</p>
       <p v-if="historyError" class="error" role="alert">

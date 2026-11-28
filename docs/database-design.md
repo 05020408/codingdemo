@@ -319,3 +319,9 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 ### 学生上传习题（PB13）
 
 预览阶段只返回原文与候选题。确认导入复用幂等回执与现有题库表，同一课程下以导入批次 UUID 和批内序号生成稳定的 source_key。所有勾选题在一次事务中写入 questions 和 question_versions，任一题校验失败则整批回滚。题源标记 UPLOAD，file_name 和 file_position 保存原件名和服务端核对的位置，无答案以空串保存。原件及未提交的预览无需单独的持久化表。
+
+### 错题索引（PB17，V15）
+
+question_mistakes 以题目 ID 为主键，题目所属课程确定学生归属。wrong_count 累计单选判错与简答自评“不会”“部分掌握”的次数，last_wrong_at 用于排序，active 控制是否列入错题本。判分或自评成功时在同一事务更新索引，重放已提交的回答不重复计数。手动移出只更新 active。以后再次需要复习时重新启用该题并累计次数。
+
+V15 从已有 practice_items 一次性汇总历史，练习题版本和成绩沿用原记录。practice_sessions.mistake_scope 记录创建范围以供重放核对，旧练习默认为空。题目软删除后保留索引与历史，清理课程并物理删除题目时索引随外键级联清除。

@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PracticeSessions {
-  public record Start(QuestionBank.Origin origin, String material, String focus, int count) {}
+  public record Start(
+      QuestionBank.Origin origin, String material, String focus, int count, String mistakeScope) {}
 
   public record Submission(String optionId, boolean skip) {}
 
@@ -60,14 +61,24 @@ public class PracticeSessions {
       String id, Kind kind, Instant createdAt, boolean finished, int total, int completed) {}
 
   private record Header(
-      Kind kind, String origin, String material, String focus, int count, boolean finished) {}
+      Kind kind,
+      String origin,
+      String material,
+      String focus,
+      int count,
+      boolean finished,
+      String mistakeScope) {}
 
   private final JdbcTemplate db;
   private final NamedParameterJdbcTemplate named;
   private final ObjectMapper json;
   private final QuestionBank bank;
 
-  public PracticeSessions(JdbcTemplate db, ObjectMapper json, QuestionBank bank) {
+  private final MistakeBook mistakes;
+
+  public PracticeSessions(
+      JdbcTemplate db, ObjectMapper json, QuestionBank bank, MistakeBook mistakes) {
+    this.mistakes = mistakes;
     this.db = db;
     this.named = new NamedParameterJdbcTemplate(db);
     this.json = json;
@@ -82,7 +93,7 @@ public class PracticeSessions {
     return db
         .query(
             """
-SELECT origin_filter,material_filter,focus_filter,requested_count,finished_at IS NOT NULL,kind
+SELECT origin_filter,material_filter,focus_filter,requested_count,finished_at IS NOT NULL,kind,mistake_scope
 FROM practice_sessions WHERE course_id=? AND id=?
 """,
             (rs, n) ->
@@ -92,7 +103,8 @@ FROM practice_sessions WHERE course_id=? AND id=?
                     rs.getString(2),
                     rs.getString(3),
                     rs.getInt(4),
-                    rs.getBoolean(5)),
+                    rs.getBoolean(5),
+                    rs.getString(7)),
             course,
             id)
         .stream()
@@ -110,6 +122,11 @@ FROM practice_sessions WHERE course_id=? AND id=?
     String origin = input.origin() == null ? "" : input.origin().name();
     String material = ApiException.text(input.material(), "课件标识", 0, 36);
     String focus = ApiException.text(input.focus(), "重点标识", 0, 36);
+    String scope = ApiException.text(input.mistakeScope(), "错题范围", 0, 36);
+    if (!scope.isEmpty()
+        && !scope.equals("ALL")
+        && !scope.matches("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"))
+      throw invalid("错题范围无效");
     var previous = header(course, id);
     if (previous.isPresent()) {
       var h = previous.get();
@@ -117,27 +134,33 @@ FROM practice_sessions WHERE course_id=? AND id=?
           || !h.origin().equals(origin)
           || !h.material().equals(material)
           || !h.focus().equals(focus)
-          || h.count() != input.count()) throw ApiException.conflict();
+          || h.count() != input.count()
+          || !h.mistakeScope().equals(scope)) throw ApiException.conflict();
       return view(course, id, kind, h.finished());
     }
     db.update(
         "INSERT INTO"
-            + " practice_sessions(course_id,id,origin_filter,material_filter,focus_filter,requested_count,kind)"
-            + " VALUES(?,?,?,?,?,?,?)",
+            + " practice_sessions(course_id,id,origin_filter,material_filter,focus_filter,requested_count,kind,mistake_scope)"
+            + " VALUES(?,?,?,?,?,?,?,?)",
         course,
         id,
         origin,
         material,
         focus,
         input.count(),
-        kind.name());
+        kind.name(),
+        scope);
     int added =
         named.update(
             """
 INSERT INTO practice_items(course_id,practice_id,position_no,question_id,version)
 SELECT :course,:id,ROW_NUMBER() OVER (ORDER BY RAND()) AS pos,q.id,q.version FROM questions q
 """
+                + (scope.isEmpty()
+                    ? ""
+                    : " JOIN question_mistakes m ON m.question_id=q.id AND m.active ")
                 + QuestionBank.FILTER_SCOPE
+                + (scope.isEmpty() || scope.equals("ALL") ? "" : " AND q.id=:mistake ")
                 + " AND q.kind=:kind ORDER BY pos LIMIT :count",
             Map.of(
                 "course",
@@ -152,6 +175,8 @@ SELECT :course,:id,ROW_NUMBER() OVER (ORDER BY RAND()) AS pos,q.id,q.version FRO
                 focus,
                 "kind",
                 kind.name(),
+                "mistake",
+                scope,
                 "count",
                 input.count()));
     if (added == 0)
@@ -352,6 +377,7 @@ SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.op
         course,
         id,
         position);
+    if (outcome.equals("INCORRECT")) mistakes.record(course, id, position);
     return afterItem(course, id, kind);
   }
 
@@ -470,6 +496,8 @@ WHERE course_id=? AND practice_id=? AND position_no=?
         course,
         id,
         position);
+    if (input.rating() == Rating.UNFAMILIAR || input.rating() == Rating.PARTIAL)
+      mistakes.record(course, id, position);
     return afterItem(course, id, Kind.SHORT);
   }
 

@@ -684,6 +684,50 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void mistakeBookKeepsOneEntryAndPinsEachAttemptAfterDismissalAndReentry() throws Exception {
+    Client c=login(), other=login();
+    String course=course(c), otherCourse=course(c), root="/api/courses/"+course;
+    String owner=db.queryForObject("SELECT owner_id FROM courses WHERE id=?",String.class,course);
+    var opts=List.of(new QuestionBank.Option("a","TCP"),new QuestionBank.Option("b","UDP"));
+    String q=questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,
+        new QuestionBank.Body("原题",opts,"a","旧解析"),new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"题集.pdf","第 1 页"));
+    String base=root+"/single-practices/",book=root+"/mistakes",detail=book+"/"+q,first=base+key();
+    mvc.perform(as(c,body(put(first),Map.of("count",1)))).andExpect(status().isOk());
+    for(int i=0;i<2;i++) mvc.perform(as(c,body(put(first+"/items/1"),Map.of("optionId","b")))).andExpect(status().isOk());
+    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.total").value(1)).andExpect(jsonPath("$.data.items[0].wrongCount").value(1));
+    mvc.perform(get(book).session(other.session())).andExpect(status().isNotFound());
+    mvc.perform(get("/api/courses/"+otherCourse+"/mistakes/"+q+"/attempts").session(c.session())).andExpect(status().isNotFound());
+    mvc.perform(as(other,body(put(detail+"/dismissal"),Map.of("expectedCount",1)))).andExpect(status().isNotFound());
+    questionBank.edit(owner,course,q,new QuestionBank.Edit(1,new QuestionBank.Body("新版",opts,"b","新解析")));
+    String second=base+key();
+    var target=Map.of("count",1,"mistakeScope",q);
+    mvc.perform(as(c,body(put(second),target))).andExpect(jsonPath("$.data.items[0].version").value(2))
+        .andExpect(jsonPath("$.data.items[0].feedback").doesNotExist());
+    mvc.perform(as(c,body(put(second),Map.of("count",1,"mistakeScope","ALL")))).andExpect(status().isConflict());
+    mvc.perform(as(c,body(put(second+"/items/1"),Map.of("optionId","a")))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(detail+"/dismissal"),Map.of("expectedCount",1)))).andExpect(status().isConflict());
+    String third=base+key();
+    mvc.perform(as(c,body(put(third),Map.of("count",20,"mistakeScope","ALL")))).andExpect(jsonPath("$.data.items.length()").value(1));
+    mvc.perform(as(c,body(put(third+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.score.percent").value(100));
+    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.items[0].wrongCount").value(2));
+    mvc.perform(get(detail+"/attempts").session(c.session())).andExpect(jsonPath("$.data.length()").value(3))
+        .andExpect(jsonPath("$.data[0].outcome").value("CORRECT")).andExpect(jsonPath("$.data[2].version").value(1));
+    for(int i=0;i<2;i++) mvc.perform(as(c,body(put(detail+"/dismissal"),Map.of("expectedCount",2)))).andExpect(status().isNoContent());
+    mvc.perform(as(c,body(put(first+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.items[0].feedback.explanation").value("旧解析"));
+    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(as(c,body(put(base+key()),target))).andExpect(status().isUnprocessableEntity());
+    mvc.perform(as(c,body(put(second),target))).andExpect(status().isOk());
+    String fourth=base+key();
+    mvc.perform(as(c,body(put(fourth),Map.of("count",1)))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(fourth+"/items/1"),Map.of("optionId","a")))).andExpect(status().isOk());
+    questionBank.delete(owner,course,q,2);
+    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.items[0].deleted").value(true))
+        .andExpect(jsonPath("$.data.singleCount").value(0)).andExpect(jsonPath("$.data.items[0].wrongCount").value(3));
+    mvc.perform(as(c,body(put(base+key()),target))).andExpect(status().isUnprocessableEntity());
+    mvc.perform(get(detail+"/attempts").session(c.session())).andExpect(jsonPath("$.data.length()").value(4));
+  }
+
+  @Test
   void concurrentPracticeSubmissionsSkippingAndEarlyFinishKeepTheDenominator() throws Exception {
     Client c=login();
     String course=course(c),owner=db.queryForObject("SELECT owner_id FROM courses WHERE id=?",String.class,course);
@@ -740,6 +784,8 @@ class MaterialIntegrationTest {
     for (int i=0; i<2; i++) mvc.perform(as(c, body(put(item + "rating"), rating))).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.finished").value(true)).andExpect(jsonPath("$.data.items[0].written.rating").value("PARTIAL"))
         .andExpect(jsonPath("$.data.score.graded").value(0)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(get(base+"/mistakes").session(c.session())).andExpect(jsonPath("$.data.total").value(1))
+        .andExpect(jsonPath("$.data.items[0].wrongCount").value(1)).andExpect(jsonPath("$.data.shortCount").value(0));
     mvc.perform(as(c, body(put(item + "rating"), Map.of("rating","MASTERED")))).andExpect(status().isConflict());
     mvc.perform(get(base + "/single-practices").session(c.session())).andExpect(jsonPath("$.data.length()").value(0));
     mvc.perform(get(base + "/practices").session(c.session())).andExpect(jsonPath("$.data[0].completed").value(1));
@@ -765,6 +811,8 @@ class MaterialIntegrationTest {
         .andExpect(jsonPath("$.data.items[2].outcome").value("REVEALED"))
         .andExpect(jsonPath("$.data.items[3].written.text").value("我的回答"))
         .andExpect(jsonPath("$.data.score.pending").value(1)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(get("/api/courses/"+course+"/mistakes").session(c.session())).andExpect(jsonPath("$.data.total").value(1))
+        .andExpect(jsonPath("$.data.shortCount").value(1)).andExpect(jsonPath("$.data.items[0].wrongCount").value(1));
     mvc.perform(as(c,body(put(items+"3/rating"),Map.of("rating","MASTERED")))).andExpect(status().isConflict());
   }
 

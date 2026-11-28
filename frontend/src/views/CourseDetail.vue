@@ -10,6 +10,7 @@ import MaterialList from "../components/MaterialList.vue";
 import FocusPanel from "../components/FocusPanel.vue";
 import ChatHistory from "../components/ChatHistory.vue";
 import CourseNotes from "../components/CourseNotes.vue";
+import MistakeBook from "../components/MistakeBook.vue";
 import CourseQuestions from "../components/CourseQuestions.vue";
 
 const route = useRoute(), router = useRouter();
@@ -70,6 +71,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
       <FocusPanel v-if="tab === 'focus'" :key="course.id" :course-id="course.id" />
       <ChatHistory v-else-if="tab === 'chat'" :course-id="course.id" />
       <CourseNotes v-else-if="tab === 'notes'" :course-id="course.id" />
+      <MistakeBook v-else-if="tab === 'questions' && route.query.book === 'mistakes'" :key="course.id" :course-id="course.id" />
       <CourseQuestions v-else-if="tab === 'questions'" :key="course.id" :course-id="course.id" />
       <MaterialList v-else :course-id="course.id" />
     </template>

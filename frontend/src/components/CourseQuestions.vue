@@ -162,7 +162,8 @@ onBeforeUnmount(() => {
     <header>
       <h2 id="bank-title">课程题库</h2>
       <span v-if="list && !loading && !error" class="muted">{{ list.total }} 道</span>
-      <button class="button secondary import-entry" @click="importing=true">导入习题</button>
+      <RouterLink class="button secondary import-entry" :to="{query:{tab:'questions',book:'mistakes'}}">错题本</RouterLink>
+      <button class="button secondary" @click="importing=true">导入习题</button>
     </header>
     <QuestionImport v-if="importing" :course-id="courseId" @close="importing=false" @imported="imported" />
     <div class="bank-filters">

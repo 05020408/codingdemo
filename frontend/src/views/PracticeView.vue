@@ -26,6 +26,9 @@ const session = ref<Practice>(),
   error = ref(""),
   choice = ref("");
 const bankFilters = computed(() => ({
+  book: route.query.book === "mistakes" ? "mistakes" : undefined,
+  wrongPage: route.query.wrongPage,
+  wrongId: route.query.wrongId,
   qOrigin: route.query.qOrigin,
   qFocus: route.query.qFocus,
   qMaterial: route.query.qMaterial,
@@ -170,7 +173,7 @@ onBeforeUnmount(() => {
     <RouterLink
       class="button secondary"
       :to="{ path: '/courses/' + course, query: { tab: 'questions', ...bankFilters } }"
-      >返回课程题库</RouterLink
+      >{{bankFilters.book ? "返回错题本" : "返回课程题库"}}</RouterLink
     >
     <header>
       <h1>{{ summary ? "练习结果" : short ? "简答练习" : "单选练习" }}</h1>
@@ -221,6 +224,7 @@ onBeforeUnmount(() => {
             {{ session.score.ungraded }} 题
           </p>
         </template>
+        <RouterLink v-if="!bankFilters.book" class="text-button" :to="{path:'/courses/'+course,query:{tab:'questions',book:'mistakes'}}">查看错题本</RouterLink>
         <ol class="review">
           <li v-for="i in session.items" :key="i.position">
             <button class="text-button" @click="step(i.position)">{{ i.stem }}</button

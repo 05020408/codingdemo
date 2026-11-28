@@ -351,3 +351,13 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | POST /api/courses/{course}/question-imports/{batch}/confirm | multipart 的原文件 file 及 application/json 部件 confirmation。后者包含 digest 和有序 items，每项包含从 0 起算的 fragment、kind、body。batch 为一次预览在浏览器生成的 UUID。返回实际入库数 count。 |
 
 确认时重新提取原件并校验文件指纹，来源位置由服务端恢复。一批题与确认回执一起提交。相同批次与内容重放返回原回执，批次内容发生变化返回 409。文件、预览与未提交修改只在本次操作中使用，关闭预览可放弃。纯扫描文件返回 422，混合 PDF 提示无可提取文字的页。简答和单选均可保留空答案。
+
+## Sprint 2 错题复习（PB17）
+
+| 请求 | 结果 |
+| --- | --- |
+| GET /api/courses/{course}/mistakes?page=1 | 每页 20 题，按最近一次需要复习的时间倒序。total 包括仍可查看历史的已删题。singleCount、shortCount 只统计可重练的题目。 |
+| GET /api/courses/{course}/mistakes/{question}/attempts?page=1 | 每页 10 条已提交记录，返回练习 ID、题序、作答时版本、时间、结果和可空的自评。根据练习 ID 与题序进入原练习，查看当时的答案与反馈。 |
+| PUT /api/courses/{course}/mistakes/{question}/dismissal | 传入列表上的 expectedCount。成功或重放返回 204；另一窗口已产生新的错题记录时返回 409。 |
+
+创建单选或简答练习时可传 mistakeScope。省略时沿用题库原有范围，ALL 表示从当前课程的有效错题抽取，题目 UUID 表示只重练该题。已移出、已删除或题型不匹配时不能新建对应练习。同一练习 ID 的重放仍返回原来固定的版本和题序。
