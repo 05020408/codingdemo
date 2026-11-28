@@ -282,3 +282,14 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 文档包含 `materialId`、`materialName`、`markdown`、`version`、`pageCount`、`sourceStatus` 和 `updatedAt`。来源状态为 `AVAILABLE`、`DELETED` 或 `UNAVAILABLE`。页码引用使用 Markdown 链接 `[第 21 页](#page-21)`，在知笺预览内跳转到该笔记所属的课件。课件删除后，已保存文档可预览、下载和删除，编辑返回 409 `SOURCE_UNAVAILABLE`。课程删除时清理文档和历史逐页笔记。无权访问课程返回 404。
 
 删除笔记后，列表和搜索立即排除该文档，下载返回 404。若课件仍有效，编辑器读取到空正文、递增的版本和空的 `updatedAt`，可据此重新记笔记。旧编辑窗口提交之前的非空草稿会收到 409 `NOTE_DELETED`。
+
+## Sprint 2 课程题库管理
+
+| 接口 | 行为 |
+| --- | --- |
+| `GET /api/courses/{course}/questions` | 支持 `origin`、`material`、`focus` 组合筛选和 `page`、`size` 分页。来源为 MATERIAL、FOCUS、UPLOAD。列表返回题干、题型、来源、当前版本和可用筛选项。 |
+| `GET /api/courses/{course}/questions/{id}` | 题目管理详情含选项、答案、解析、来源快照和原页可访问状态。上传题显示原文件名与位置。 |
+| `PUT /api/courses/{course}/questions/{id}` | 提交 `{expectedVersion,body:{stem,options,answer,explanation}}`。选项为 `{id,text}`，单选答案引用选项 ID。上传题可保留空答案。改动创建新版本，相同内容重试返回当前版本，不同内容版本过期返回 409。 |
+| `DELETE /api/courses/{course}/questions/{id}?expectedVersion=N` | 从当前题库移除并保留历史版本。重复删除返回 204，删除前题目有更新则返回 409。 |
+
+写操作使用现有 CSRF 保护，课程授权与课件列表一致。后续出题和确认导入通过后端 `QuestionBank.publish` 写入。同一课程、来源和生产方单题标识重复投递时沿用原题 ID。后续练习页需要独立的作答接口，提交前只下发题干与选项。

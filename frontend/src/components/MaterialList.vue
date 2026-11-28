@@ -366,7 +366,7 @@ onBeforeUnmount(() => {
             >预览准备中…</span
           >
           <RouterLink class="button secondary" :to="`/materials/${item.id}/summary`"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
-          <div class="material-secondary-actions"><a
+          <div class="material-secondary-actions"><RouterLink class="text-button" :to="{query:{tab:'questions',qMaterial:item.id}}">课件习题</RouterLink><a
             v-if="item.capabilities.canDownload"
             class="text-button"
             :href="item.originalDownloadUrl + '?disposition=attachment'"

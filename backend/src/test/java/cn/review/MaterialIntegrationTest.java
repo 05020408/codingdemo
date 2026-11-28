@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import cn.review.common.ApiException;
 import cn.review.material.*;
+import cn.review.question.QuestionBank;
 import com.fasterxml.jackson.databind.*;
 import db.migration.V10__merge_slide_notes;
 import java.nio.file.*;
@@ -37,6 +38,7 @@ class MaterialIntegrationTest {
   @Autowired JdbcTemplate db;
   @Autowired MaterialPipeline pipeline;
   @Autowired MaterialStorage storage;
+  @Autowired QuestionBank questionBank;
   @MockitoBean PreviewConverter converter;
 
   record Client(MockHttpSession session, String header, String token) {}
@@ -355,6 +357,70 @@ class MaterialIntegrationTest {
     mvc.perform(as(c, delete(endpoint).param("expectedVersion", "1"))).andExpect(status().isConflict());
     mvc.perform(get(list).session(c.session()).param("q", "三次握手")).andExpect(jsonPath("$.data.total").value(0));
     drain();
+  }
+
+  @Test
+  void courseBankSharesThreeSourcesAndPreservesQuestionVersions() throws Exception {
+    previewSuccess();
+    Client c = login(), other = login();
+    String course = course(c), unrelated = course(c);
+    String owner = db.queryForObject("SELECT owner_id FROM courses WHERE id=?", String.class, course);
+    String material = upload(c, course, MaterialFixtures.deck(true), key()).path("materialId").asText();
+    drain();
+    String slide = slides(c, material).get(1).path("id").asText();
+    String focus = data(mvc.perform(as(c, body(post("/api/courses/" + course + "/focuses"),
+        Map.of("content","TCP 三次握手"))).header("Idempotency-Key",key())).andReturn()).path("id").asText();
+    mvc.perform(as(c, body(put("/api/focuses/" + focus + "/matches/" + slide),
+        Map.of("decision","CONFIRMED","expectedFocusVersion",1)))).andExpect(status().isOk());
+    var options = List.of(new QuestionBank.Option("syn","SYN"), new QuestionBank.Option("ack","ACK"));
+    var body = new QuestionBank.Body("TCP 建立连接时的第一个报文标志是什么？",options,"syn","客户端先发送 SYN。");
+    String endpoint = "/api/courses/" + course + "/questions";
+    var ppt = new QuestionBank.Source(QuestionBank.Origin.MATERIAL,key(),null,List.of(slide),null,null);
+    String id = questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,body,ppt);
+    assertThat(questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,body,ppt)).isEqualTo(id);
+    assertThatThrownBy(() -> questionBank.publish(owner,unrelated,QuestionBank.Kind.SINGLE,body,ppt))
+        .isInstanceOf(ApiException.class);
+    var shortBody = new QuestionBank.Body("为什么需要第三次握手？",List.of(),"确认双方的收发能力。","");
+    String focusQuestion = questionBank.publish(owner,course,QuestionBank.Kind.SHORT,shortBody,
+        new QuestionBank.Source(QuestionBank.Origin.FOCUS,key(),focus,List.of(slide),null,null));
+    String imported = questionBank.publish(owner,course,QuestionBank.Kind.SHORT,
+        new QuestionBank.Body("解释滑动窗口。",List.of(),"",""),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"模拟练习.pdf","第 2 页 · 第 3 题"));
+    mvc.perform(get(endpoint).session(c.session()).param("size","1")).andExpect(jsonPath("$.data.total").value(3))
+        .andExpect(jsonPath("$.data.items.length()").value(1)).andExpect(jsonPath("$.data.items[0].answer").doesNotExist());
+    mvc.perform(get(endpoint).session(c.session()).param("material",material)).andExpect(jsonPath("$.data.total").value(2));
+    mvc.perform(get(endpoint).session(c.session()).param("focus",focus).param("origin","FOCUS").param("material",material))
+        .andExpect(jsonPath("$.data.items[0].id").value(focusQuestion)).andExpect(jsonPath("$.data.total").value(1));
+    mvc.perform(get(endpoint + "/" + imported).session(c.session())).andExpect(jsonPath("$.data.fileName").value("模拟练习.pdf"))
+        .andExpect(jsonPath("$.data.filePosition").value("第 2 页 · 第 3 题")).andExpect(jsonPath("$.data.body.answer").value(""));
+    String url = endpoint + "/" + id;
+    mvc.perform(get(url).session(other.session())).andExpect(status().isNotFound());
+    mvc.perform(get("/api/courses/" + unrelated + "/questions/" + id).session(c.session())).andExpect(status().isNotFound());
+    mvc.perform(get(url).session(c.session())).andExpect(jsonPath("$.data.pages[0].pageNo").value(2))
+        .andExpect(jsonPath("$.data.pages[0].available").value(true));
+    var invalid = new QuestionBank.Body("改题",options,"missing","");
+    mvc.perform(as(c,body(put(url),new QuestionBank.Edit(1,invalid)))).andExpect(status().isBadRequest());
+    var edit = new QuestionBank.Edit(1,new QuestionBank.Body("TCP 的确认标志是什么？",options,"ack",""));
+    for (int i=0;i<2;i++) mvc.perform(as(c,body(put(url),edit))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.item.version").value(2));
+    mvc.perform(as(c,body(put(url),new QuestionBank.Edit(1,body)))).andExpect(status().isConflict());
+    mvc.perform(as(c,delete(url).param("expectedVersion","1"))).andExpect(status().isConflict());
+    mvc.perform(as(c,delete(url).param("expectedVersion","2"))).andExpect(status().isNoContent());
+    assertThat(questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,body,ppt)).isEqualTo(id);
+    mvc.perform(get(url).session(c.session())).andExpect(status().isNotFound());
+    assertThat(db.queryForList("SELECT answer FROM question_versions WHERE question_id=? ORDER BY version",String.class,id))
+        .containsExactly("syn","ack");
+    assertThat(db.queryForObject("SELECT stem FROM question_versions WHERE question_id=? AND version=1",String.class,id))
+        .isEqualTo(body.stem());
+    mvc.perform(as(c,delete("/api/materials/" + material).param("expectedVersion","1").header("Idempotency-Key",key())))
+        .andExpect(status().isAccepted());
+    drain();
+    mvc.perform(get(endpoint + "/" + focusQuestion).session(c.session())).andExpect(jsonPath("$.data.pages[0].available").value(false))
+        .andExpect(jsonPath("$.data.pages[0].materialName").value("样例.pptx"));
+    mvc.perform(as(c,delete("/api/courses/" + course).param("expectedVersion","1").header("Idempotency-Key",key())))
+        .andExpect(status().isAccepted());
+    drain();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM question_versions WHERE question_id=?",Integer.class,id)).isZero();
   }
 
   @Test
