@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute, useRouter } from "vue-router";
 import { message, request } from "../api";
 import type { Course, Material, Page, ReadingProgress, Slide } from "../api";
-import type { AnswerNoteClip } from "../answerNote";
+import { focusNoteTargets, formatFocusNote, type FocusPageLink, type NoteClip } from "../noteClips";
 import AppIcon from "../components/AppIcon.vue";
 import ReaderChat from "../components/ReaderChat.vue";
 import MaterialNoteWindow from "../components/MaterialNoteWindow.vue";
@@ -24,7 +24,8 @@ const noteOpen = ref(route.query.notes === "open");
 const noteMounted = ref(noteOpen.value);
 const noteToggle = ref<HTMLButtonElement>();
 const noteMobileHeight = ref<number>();
-const answerClips = ref<AnswerNoteClip[]>([]);
+const noteClips = ref<NoteClip[]>([]);
+const focusNoteError = ref("");
 const focusId = computed(() => typeof route.query.focus === "string" ? route.query.focus : "");
 const selected = computed(() => slides.value.find(s => s.pageNo === page.value));
 const returnToNotes = computed(() => route.query.from === "notes" && !focusId.value);
@@ -40,12 +41,25 @@ let disposed = false, generation = 0, saveChain = Promise.resolve();
 
 async function loadFocus() {
   const focus = focusId.value;
+  const appendRequested = !!focus && window.history.state?.noteFocus === focus;
   focusContext.value = "";
+  focusNoteError.value = "";
   if (!focus || !material.value) return;
+  const endpoint = "/api/focuses/" + encodeURIComponent(focus);
   try {
-    const value = await request<{ content: string; courseId: string }>(`/api/focuses/${encodeURIComponent(focus)}`);
-    if (!disposed && focus === focusId.value && value.courseId === material.value?.courseId) focusContext.value = value.content;
-  } catch { /* A removed or inaccessible focus must not prevent reading the course material. */ }
+    const value = await request<{ id: string; content: string; courseId: string; version: number }>(endpoint);
+    if (disposed || focus !== focusId.value) return;
+    if (value.courseId !== material.value.courseId) throw new Error("重点与课件不属于同一门课程。");
+    focusContext.value = value.content;
+    if (!appendRequested) return;
+    const matches = await request<{ items: FocusPageLink[]; focusVersion: number }>(endpoint + "/matches?includeRejected=false");
+    if (disposed || focus !== focusId.value) return;
+    const target = focusNoteTargets(matches.items).find(group => group.materialId === id);
+    if (!target || matches.focusVersion !== value.version) throw new Error("关联已变更，请返回重点核对课件页。");
+    appendClip(formatFocusNote(value, target.pages));
+  } catch (cause) {
+    if (appendRequested && !disposed && focus === focusId.value) focusNoteError.value = "重点尚未加入笔记：" + message(cause);
+  }
 }
 async function load() {
   const current = ++generation;
@@ -167,15 +181,20 @@ function toggleNote() {
   if (noteOpen.value) noteMounted.value = true;
   else noteToggle.value?.focus();
 }
-function appendAnswer(clip: AnswerNoteClip) {
+function appendClip(clip: NoteClip) {
   noteOpen.value = true;
   noteMounted.value = true;
-  if (!answerClips.value.some(item => item.id === clip.id)) {
-    answerClips.value = [...answerClips.value, clip];
+  if (!noteClips.value.some(item => item.id === clip.id)) {
+    noteClips.value = [...noteClips.value, clip];
   }
 }
-function acknowledgeAnswers(ids: string[]) {
-  answerClips.value = answerClips.value.filter(clip => !ids.includes(clip.id));
+function acknowledgeClips(ids: string[]) {
+  noteClips.value = noteClips.value.filter(clip => !ids.includes(clip.id));
+  const intent = window.history.state?.noteFocus;
+  if (intent && ids.includes("focus-" + intent)) {
+    // Consume the navigation action only after the editor has loaded and handled it.
+    window.history.replaceState({ ...window.history.state, noteFocus: null }, "");
+  }
 }
 function key(event: KeyboardEvent) {
   if (event.key === "Escape" && focused.value && !(event.target instanceof Element && event.target.closest("dialog"))) {
@@ -227,7 +246,8 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
       </header>
       <MaterialNoteWindow v-if="noteMounted" :course-id="material.courseId" :material-id="material.id"
         v-model:mobile-height="noteMobileHeight" :open="noteOpen" :current-page="selected?.previewUrl ? page : null"
-        :answer-clips="answerClips" @answers-handled="acknowledgeAnswers" @close="toggleNote" @page="openSource" />
+        :clips="noteClips" @clips-handled="acknowledgeClips" @close="toggleNote" @page="openSource" />
+      <p v-if="focusNoteError" class="error" role="alert">{{ focusNoteError }} <button class="text-button" @click="loadFocus">重试</button></p>
       <aside v-if="focusContext" class="reader-focus-context"><span class="focus-context-label">正在核对的重点</span><p>{{ focusContext }}</p><RouterLink :to="returnLocation">返回定位结果<AppIcon name="arrow" :size="15" /></RouterLink></aside>
       <nav class="reader-panel-tabs" aria-label="阅读面板">
         <button :class="{ active: readerPanel === 'read' }" :aria-pressed="readerPanel === 'read'" @click="setPanel('read')"><AppIcon name="file" :size="17" />课件阅读<span>第 {{ page }} 页</span></button>
@@ -250,7 +270,7 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
           <p v-if="saveError" class="error" role="alert">{{ saveError }}<button class="text-button" @click="save(page)">重新保存</button></p>
           <details class="slide-text"><summary>本页文字</summary><pre>{{ selected?.text || "本页暂无可提取文字。图片、公式和图表请以课件页面为准。" }}</pre></details>
         </div>
-        <ReaderChat v-show="chatOpen && !focused" id="reader-answer-panel" :course-id="material.courseId" :material-id="material.id" :material-name="material.displayName" :slide="selected" :session-id="typeof route.query.chat === 'string' ? route.query.chat : undefined" collapsible @close="toggleChat" @navigate="openSource" @session-change="sessionChanged" @answer-note="appendAnswer" />
+        <ReaderChat v-show="chatOpen && !focused" id="reader-answer-panel" :course-id="material.courseId" :material-id="material.id" :material-name="material.displayName" :slide="selected" :session-id="typeof route.query.chat === 'string' ? route.query.chat : undefined" collapsible @close="toggleChat" @navigate="openSource" @session-change="sessionChanged" @answer-note="appendClip" />
       </div>
     </template>
   </section>

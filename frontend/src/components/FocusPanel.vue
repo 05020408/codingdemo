@@ -9,6 +9,7 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { message, request, type Material, type Page, type Slide } from "../api";
+import { focusNoteTargets, type FocusPageLink } from "../noteClips";
 import AppIcon from "./AppIcon.vue";
 interface Focus {
   id: string;
@@ -21,18 +22,11 @@ interface Focus {
   warnings: string[];
   errorMessage: string | null;
 }
-interface Link {
+interface Link extends FocusPageLink {
   linkId: string;
   slideId: string;
-  materialId: string;
-  materialName: string;
-  pageNo: number;
   title: string | null;
   origin: string;
-  decision: string;
-  needsReview: boolean;
-  sourceAvailable: boolean;
-  previewAvailable: boolean;
   evidenceText: string;
   reason: string;
   version: number;
@@ -82,6 +76,10 @@ const manualDialog = ref<HTMLDialogElement>(),
   manualPage = ref("1"),
   manualError = ref("");
 const detailPanel = ref<HTMLElement>();
+const noteDialog = ref<HTMLDialogElement>();
+const noteTargets = computed(() => focusNoteTargets(links.value));
+const canAddNote = computed(() => !!selected.value && !busy.value && !resultLoading.value &&
+  !resultError.value && editing.value === selected.value.content && noteTargets.value.length > 0);
 let restoredResultPosition = false;
 const masteryLabels: Record<string, string> = {
   NOT_STARTED: "未开始",
@@ -134,8 +132,20 @@ function navigateList(target: number, changes: { mastery?: string; match?: strin
 function filterBy(kind: "mastery" | "match", event: Event) {
   void navigateList(1, { [kind]: (event.target as HTMLSelectElement).value || undefined, focus: undefined });
 }
-function readerLocation(link: Link) {
+function readerLocation(link: Pick<Link, "materialId" | "pageNo">) {
   return { path: `/materials/${link.materialId}/read`, query: { page: link.pageNo, focus: selected.value?.id, focusPage: page.value > 1 ? String(page.value) : undefined, mastery: mastery.value || undefined, match: match.value || undefined } };
+}
+function openFocusNote(materialId: string) {
+  const target = noteTargets.value.find(item => item.materialId === materialId);
+  if (!canAddNote.value || !selected.value || !target) return;
+  const location = readerLocation({ materialId, pageNo: target.pages[0] });
+  noteDialog.value?.close();
+  void router.push({ ...location, query: { ...location.query, notes: "open" }, state: { noteFocus: selected.value.id } });
+}
+function chooseFocusNote() {
+  if (!canAddNote.value) return;
+  if (noteTargets.value.length === 1) openFocusNote(noteTargets.value[0].materialId);
+  else noteDialog.value?.showModal();
 }
 const confirmedCount = computed(() => links.value.filter(l => l.decision === "CONFIRMED" && l.sourceAvailable && !l.needsReview).length);
 const selectedLabel = computed(() => confirmedCount.value && selected.value?.matchStatus === "MATCHED" ? "已有确认位置" : matchLabels[selected.value?.matchStatus || "NEVER"]);
@@ -621,6 +631,15 @@ onBeforeUnmount(() => {
           >
           <span v-if="confirmedCount"> · {{ confirmedCount }} 个位置已确认</span>
         </p>
+        <div class="focus-actions">
+          <button type="button" class="button secondary" :disabled="!canAddNote" @click="chooseFocusNote">
+            <AppIcon name="edit" :size="16" />加入课件笔记
+          </button>
+          <small v-if="editing !== selected.content" class="muted">请先保存或取消重点修改。</small>
+          <small v-else-if="!resultLoading && !resultError && !noteTargets.length" class="muted">{{
+            confirmedCount ? "课件预览就绪后可加入笔记。" : "请先确认相关页面，或手动关联课件页。"
+          }}</small>
+        </div>
         <p v-if="selected.errorMessage" class="error" role="alert">
           {{ selected.errorMessage }}
         </p>
@@ -757,6 +776,16 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </form>
+    </dialog>
+    <dialog ref="noteDialog" class="dialog" aria-labelledby="focus-note-title">
+      <h2 id="focus-note-title">选择要写入笔记的课件</h2>
+      <div class="focus-note-targets">
+        <button v-for="target in noteTargets" :key="target.materialId" class="button secondary" type="button"
+          :disabled="!canAddNote" @click="openFocusNote(target.materialId)">
+          <strong>{{ target.materialName }}</strong><small>第 {{ target.pages.join("、") }} 页</small>
+        </button>
+      </div>
+      <div class="dialog-actions"><button type="button" class="button secondary" @click="noteDialog?.close()">取消</button></div>
     </dialog>
     <dialog
       ref="deleteDialog"

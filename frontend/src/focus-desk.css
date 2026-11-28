@@ -91,3 +91,6 @@
   .course-workspace .match-card .focus-actions { gap: 6px 12px; }
   .course-workspace .match-card .button { flex-basis: 100%; text-align: center; justify-content: center; }
 }
+.focus-note-targets { display: grid; gap: 8px; }
+.focus-note-targets .button { display: grid; justify-content: stretch; text-align: start; overflow-wrap: anywhere; }
+.focus-note-targets small { color: var(--muted); }

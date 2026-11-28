@@ -2,17 +2,16 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { ApiError, message, request } from "../api";
-import { appendAnswerNote } from "../answerNote";
-import type { AnswerNoteClip } from "../answerNote";
+import { appendNoteClip, type NoteClip } from "../noteClips";
 import { noteEndpoint, noteFilename } from "../materialNotes";
 import type { NoteDocument } from "../materialNotes";
 import AppIcon from "./AppIcon.vue";
 
 const NoteMarkdown = defineAsyncComponent(() => import("./NoteMarkdown.vue"));
 const props = defineProps<{
-  courseId: string; materialId: string; open: boolean; currentPage: number | null; answerClips: AnswerNoteClip[];
+  courseId: string; materialId: string; open: boolean; currentPage: number | null; clips: NoteClip[];
 }>();
-const emit = defineEmits<{ close: []; page: [page: number]; answersHandled: [ids: string[]] }>();
+const emit = defineEmits<{ close: []; page: [page: number]; clipsHandled: [ids: string[]] }>();
 const mobileHeight = defineModel<number>("mobileHeight");
 const endpoint = noteEndpoint(props.courseId, props.materialId);
 const smallestFloatingWidth = 751;
@@ -26,11 +25,12 @@ const mode = ref<"edit" | "preview">("edit");
 const loadError = ref("");
 const loadingNote = ref(true);
 const saveError = ref("");
-const answerNotice = ref("");
+const clipNotice = ref("");
 const conflict = ref(false);
 const saving = ref(false);
 const dirty = computed(() => !!documentNote.value && draft.value !== documentNote.value.markdown);
-const needsProtection = computed(() => dirty.value || props.answerClips.length > 0);
+const needsProtection = computed(() => dirty.value || props.clips.length > 0);
+const clipLabel = computed(() => props.clips.some(clip => clip.kind === "focus") ? "重点" : "回答");
 const maxLength = computed(() => Math.max(250000, documentNote.value?.markdown.length ?? 0));
 let saveTimer: number | undefined;
 let pending: Promise<void> | null = null;
@@ -73,7 +73,7 @@ async function load() {
     documentNote.value = note;
     draft.value = note.markdown;
     saveError.value = "";
-    answerNotice.value = "";
+    clipNotice.value = "";
     conflict.value = false;
   } catch (cause) {
     if (alive && current === loadGeneration) loadError.value = message(cause);
@@ -123,12 +123,12 @@ async function canLeave() {
   if (!needsProtection.value) return true;
   const leave = window.confirm(dirty.value
     ? "笔记还有未保存的修改。要离开吗？"
-    : "还有未加入笔记的回答。要离开吗？");
+    : "还有未加入笔记的内容。要离开吗？");
   if (!leave) queueSave();
   return leave;
 }
 
-async function revealAnswer(position: number) {
+async function revealClip(position: number) {
   mode.value = "edit";
   await nextTick();
   const field = editor.value;
@@ -152,15 +152,15 @@ async function revealAnswer(position: number) {
   measure.remove();
 }
 
-function applyAnswers() {
-  if (loadingNote.value || !documentNote.value || !props.answerClips.length) return;
+function applyClips() {
+  if (loadingNote.value || !documentNote.value || !props.clips.length) return;
   let text = draft.value;
   let position: number | undefined;
   let added = false;
   let limitReached = false;
-  const clips = props.answerClips;
+  const clips = props.clips;
   for (const clip of clips) {
-    const result = appendAnswerNote(text, clip);
+    const result = appendNoteClip(text, clip);
     if (result.added && result.markdown.length > maxLength.value) {
       limitReached = true;
       continue;
@@ -170,11 +170,12 @@ function applyAnswers() {
     added ||= result.added;
   }
   draft.value = text;
-  answerNotice.value = limitReached
-    ? "笔记空间不足，请精简内容后再加入回答。"
-    : added ? "回答已加入编辑区" : "这条回答已在笔记中";
-  emit("answersHandled", clips.map(clip => clip.id));
-  if (position !== undefined) void revealAnswer(position);
+  const label = clipLabel.value;
+  clipNotice.value = limitReached
+    ? "笔记空间不足，请精简内容后再加入。"
+    : added ? label + "已加入编辑区" : "这条" + label + "已在笔记中";
+  emit("clipsHandled", clips.map(clip => clip.id));
+  if (position !== undefined) void revealClip(position);
 }
 
 async function insertPage() {
@@ -290,7 +291,7 @@ function fitViewport() {
 }
 
 watch(draft, queueSave);
-watch([() => props.answerClips, documentNote, loadingNote], applyAnswers);
+watch([() => props.clips, documentNote, loadingNote], applyClips);
 watch(needsProtection, value => {
   if (value) window.addEventListener("beforeunload", protectDraft);
   else window.removeEventListener("beforeunload", protectDraft);
@@ -335,7 +336,7 @@ onBeforeUnmount(() => {
       </header>
       <div v-if="loadError && !documentNote" class="note-load">
         <p class="error" role="alert">{{ loadError }}</p>
-        <p v-if="answerClips.length" class="muted">重新载入后会继续加入所选回答。</p>
+        <p v-if="clips.length" class="muted">重新载入后会继续加入所选{{ clipLabel }}。</p>
         <button type="button" class="button secondary" @click="load">重新载入</button>
       </div>
       <p v-else-if="!documentNote" class="note-load muted" role="status">正在加载笔记…</p>
@@ -361,7 +362,7 @@ onBeforeUnmount(() => {
           <span>{{ loadError || saveError }}</span>
           <button v-if="conflict" type="button" class="text-button" @click="reloadLatest">载入已保存的版本</button>
         </div>
-        <p v-if="answerNotice" class="note-answer-notice muted" role="status">{{ answerNotice }}</p>
+        <p v-if="clipNotice" class="note-answer-notice muted" role="status">{{ clipNotice }}</p>
         <footer class="note-window-footer">
           <span class="muted" role="status">{{ saving ? "保存中…" : saveError ? "修改未保存" : dirty ? "等待保存…" : documentNote.version ? "已保存" : "尚未编辑" }}</span>
           <button type="button" class="button secondary" :disabled="!dirty || saving || conflict || loadingNote" @click="saveNow">保存</button>

@@ -1,5 +1,6 @@
-export interface AnswerNoteClip {
+export interface NoteClip {
   id: string;
+  kind: "answer" | "focus";
   markdown: string;
 }
 
@@ -39,7 +40,7 @@ function sourceLabel(source: Source, materialId: string) {
   return "[" + page + "](#page-" + source.pageNo + ")" + (source.changed ? "（课件已更新）" : "");
 }
 
-export function formatAnswerNote(turn: AnswerTurn, materialId: string): AnswerNoteClip {
+export function formatAnswerNote(turn: AnswerTurn, materialId: string): NoteClip {
   const question = plainMarkdown(turn.question.replace(/\s+/g, " ").trim());
   const parts = ["## " + (question || "AI 答疑")];
   const firstSource = turn.sources[0];
@@ -56,12 +57,44 @@ export function formatAnswerNote(turn: AnswerTurn, materialId: string): AnswerNo
   ]) {
     if (text.trim()) parts.push("### " + label + "\n\n" + plainMarkdown(text.trim()));
   }
-  return { id: turn.id, markdown: parts.join("\n\n") };
+  return { id: "answer-" + turn.id, kind: "answer", markdown: parts.join("\n\n") };
 }
 
-function marker(clip: AnswerNoteClip) {
+export interface FocusPageLink {
+  materialId: string;
+  materialName: string;
+  pageNo: number;
+  decision: string;
+  needsReview: boolean;
+  sourceAvailable: boolean;
+  previewAvailable: boolean;
+}
+
+export function focusNoteTargets(links: readonly FocusPageLink[]) {
+  const groups = new Map<string, { materialId: string; materialName: string; pages: Set<number> }>();
+  for (const link of links) {
+    if (link.decision !== "CONFIRMED" || link.needsReview || !link.sourceAvailable || !link.previewAvailable) continue;
+    let group = groups.get(link.materialId);
+    if (!group) {
+      group = { materialId: link.materialId, materialName: link.materialName, pages: new Set() };
+      groups.set(link.materialId, group);
+    }
+    group.pages.add(link.pageNo);
+  }
+  return Array.from(groups.values(), group => ({ ...group, pages: [...group.pages].sort((a, b) => a - b) }));
+}
+
+export function formatFocusNote(focus: { id: string; content: string }, pages: number[]): NoteClip {
+  const references = pages.map(page => `[第 ${page} 页](#page-${page})`);
+  return {
+    id: "focus-" + focus.id, kind: "focus",
+    markdown: "## 复习重点\n\n" + plainMarkdown(focus.content.trim()) + "\n\n关联页：" + references.join("、"),
+  };
+}
+
+function marker(clip: NoteClip) {
   // A Markdown reference definition is hidden in the preview and survives saving and export.
-  return "[zhijian-note-answer-" + clip.id + "]: #ai-answer";
+  return "[zhijian-note-" + clip.id + "]: " + (clip.kind === "answer" ? "#ai-answer" : "#focus");
 }
 
 function openFence(markdown: string) {
@@ -77,7 +110,7 @@ function openFence(markdown: string) {
   return opened;
 }
 
-export function appendAnswerNote(markdown: string, clip: AnswerNoteClip) {
+export function appendNoteClip(markdown: string, clip: NoteClip) {
   const reference = marker(clip);
   const existing = ("\n" + markdown + "\n").indexOf("\n" + reference + "\n");
   const blockOffset = reference.length + 2;

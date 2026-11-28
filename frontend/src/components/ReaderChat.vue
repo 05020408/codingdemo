@@ -10,8 +10,7 @@ import {
 import { onBeforeRouteLeave } from "vue-router";
 import { ApiError, message, request } from "../api";
 import type { Slide } from "../api";
-import { formatAnswerNote } from "../answerNote";
-import type { AnswerNoteClip } from "../answerNote";
+import { formatAnswerNote, type NoteClip } from "../noteClips";
 import type { SummaryState } from "../summary";
 import { useAuth } from "../stores/auth";
 import AppIcon from "./AppIcon.vue";
@@ -26,7 +25,7 @@ const props = defineProps<{
   collapsible?: boolean;
 }>();
 const emit = defineEmits<{
-  navigate: [page: number]; close: []; sessionChange: [id: string]; answerNote: [clip: AnswerNoteClip];
+  navigate: [page: number]; close: []; sessionChange: [id: string]; answerNote: [clip: NoteClip];
 }>();
 interface Session {
   id: string;
