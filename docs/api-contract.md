@@ -4,7 +4,7 @@
 
 本轮增加 `GET /api/cleanup-jobs`，返回本人尚未完成或失败的清理任务（最多 20 条），以及 `POST /api/jobs/{id}/retries`，携带 Idempotency-Key，以 202 重试本人失败的 COURSE_PURGE/MATERIAL_PURGE。普通处理重试仍走 API15。
 
-实际 DTO 以源码为准：CourseDTO 暂无 counts；上传 jobs 为 `{jobId,type}` 列表；删除与处理重试返回 `{id,status}`；MaterialDTO 的 `stages` 是 TEXT、PREVIEW、INDEX、QUESTION_GENERATION 的对象映射。阶段含 status、available、publishedRevision、requestedRevision、jobId、error；失败信息为安全的 code/message/retryable。canLocate 根据已发布索引、文字修订和索引文件可用性计算；QUESTION_GENERATION 仍为 NOT_APPLICABLE。SlideDTO 有 previewAvailable、previewUrl、thumbnailUrl，文字修订独立于预览修订。JobDTO 的 progress/error 可为空，清理重试不重置 attemptCount。
+实际 DTO 以源码为准：CourseDTO 暂无 counts；上传 jobs 为 `{jobId,type}` 列表；删除与处理重试返回 `{id,status}`；MaterialDTO 的 `stages` 是 TEXT、PREVIEW、INDEX、QUESTION_GENERATION 的对象映射。阶段含 status、available、publishedRevision、requestedRevision、jobId、error；失败信息为安全的 code/message/retryable。canLocate 根据已发布索引、文字修订和索引文件可用性计算；新课件的 QUESTION_GENERATION 会在文字提取后自动排队，旧课件可为 NOT_APPLICABLE。SlideDTO 有 previewAvailable、previewUrl、thumbnailUrl，文字修订独立于预览修订。JobDTO 的 progress/error 可为空，清理重试不重置 attemptCount。
 
 v0.3.0 增加 `GET /api/courses/{id}/focus-capabilities`，返回 aiAvailable、readyMaterials、totalMaterials、maxBatchSize。API28 接受可选 `useAi`（默认 false），返回 `{jobId,status}`，AI 故障不会自动重发，而在重点的 warnings 中明确说明关键词回退。重点 DTO 增加 method、warnings、errorCode、errorMessage；人工关联响应为 `{link,focusVersion}`，关联列表为 `{matchStatus,items,warnings,focusVersion}`。链接项包含 linkId、slideId、materialId/materialName、pageNo、title、origin、decision、needsReview、sourceAvailable、previewAvailable、evidenceText、reason、version；来源快照不可用时不提供可打开状态。
 
@@ -116,7 +116,7 @@ MaterialDTO 包含 id、courseId、displayName、sizeBytes、contentVersion、sl
     "TEXT": {"status": "SUCCEEDED", "available": true, "publishedRevision": 1},
     "PREVIEW": {"status": "RUNNING", "available": false, "publishedRevision": null},
     "INDEX": {"status": "SUCCEEDED", "available": true, "publishedRevision": 1},
-    "QUESTION_GENERATION": {"status": "NOT_APPLICABLE", "available": false, "publishedRevision": null}
+    "QUESTION_GENERATION": {"status": "WAITING", "available": false, "publishedRevision": null}
   },
   "capabilities": {"canDownload": true, "canReadPreview": false, "canLocate": true}
 }
@@ -334,3 +334,9 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | GET /api/jobs/{jobId} | 可以查询本人可访问重点的任务状态。练习入口沿用课程题库的 focus 筛选。 |
 
 没有有效文字页返回 422，重点版本过期返回 409。默认请求 3 道单选与 2 道简答，也可只出一种题。DeepSeek 只接收该重点及关联页面的文字，优先已确认页，每批最多取 12 页、每页最多 5000 字符；传入近期已有题干用于减少重复。每题需提供一个真实页面标识及该页的连续引文。返回内容为完整 JSON 时，逐题检查选项、答案、解析和来源，合格题在同一事务进入课程题库。返回空数组或有效题不足时，显示实际新增数。无效结构、整批校验失败或输出截断最多再请求一次；网络异常和额度错误由学生决定是否重试。
+
+## Sprint 2 课件自动出题（PB12）
+
+新上传的 PPTX 发布文字后自动开始首批出题。读取课程课件或单份课件时，`stages.QUESTION_GENERATION` 给出状态、最近的 jobId、错误及可空的 resultMessage。题目数量以入库结果为准。预览与出题分别报告可用状态。
+
+`POST /api/courses/{course}/materials/{material}/question-generation` 用于旧课件首次生成、失败重试和成功后补充生成。请求携带 CSRF、Idempotency-Key 和 `{"previousJobId":"上一次的 jobId"}`，旧课件首次生成时传 null。HTTP 202 返回 jobId。相同请求重放返回原批次；观察到的批次已改变时返回 409；模型未启用时手动请求返回 503。查询该课件自动题使用课程题库接口的 material 和 origin=MATERIAL 筛选。

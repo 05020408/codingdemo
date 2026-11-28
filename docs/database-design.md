@@ -309,3 +309,9 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 沿用 `async_jobs`，任务类型为 FOCUS_QUIZ，target_id 指向重点。输入快照记录所选题量以及重点版本和有效课件页内容的摘要指纹。结果记录实际入库数和少题说明。每批创建一条任务尝试，模型调用在 `ai_calls` 中分别记录首次请求和可选的格式修正请求。
 
 题目继续使用 FOCUS 来源、稳定的批次与题序标识、固定版本和原页引用。发布时持课程锁，重新核对重点及页面指纹，检查重复题干，再与任务完成状态一起提交。失效、取消或超时的任务不能发布迟到结果。
+
+### 课件自动出题（PB12）
+
+沿用现有表。自动任务的 `async_jobs.dedup_key` 包含 MATERIAL_QUIZ、课件 ID、原件内容版本和方案版本 v1。手动补充批次有独立标识，通过请求幂等键及上次批次 ID 核对并发请求。阶段行保存当前 job_id 与最近一次有题入库的 published_revision。
+
+`questions.origin=MATERIAL`，题目版本使用统一题库，`question_pages` 存储课件名、原页号及稳定页标识。作答时来源能否打开取决于当时的预览状态。发布题目、完成任务和更新阶段在同一事务提交。调用记录区分 MATERIAL_QUIZ 与 MATERIAL_QUIZ_REPAIR。

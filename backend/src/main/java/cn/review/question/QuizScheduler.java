@@ -6,15 +6,20 @@ import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "app.jobs.enabled", havingValue = "true", matchIfMissing = true)
-class FocusQuizWorker {
-  private final FocusQuizService quizzes;
+class QuizScheduler {
+  private final QuizWorker quizzes;
 
-  FocusQuizWorker(FocusQuizService quizzes) {
+  QuizScheduler(QuizWorker quizzes) {
     this.quizzes = quizzes;
   }
 
   @Scheduled(fixedDelayString = "${app.jobs.poll-delay-ms:1000}")
-  public void tick() {
-    quizzes.runOne();
+  public void focus() {
+    quizzes.runOne(QuestionBank.Origin.FOCUS);
+  }
+
+  @Scheduled(fixedDelayString = "${app.jobs.poll-delay-ms:1000}")
+  public void material() {
+    quizzes.runOne(QuestionBank.Origin.MATERIAL);
   }
 }

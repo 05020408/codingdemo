@@ -23,14 +23,14 @@ const removing = ref<Material | null>(null),
   deleteError = ref("");
 const retrying = ref("");
 const dragging = ref(false);
-const stages = ["TEXT", "PREVIEW", "INDEX"] as const;
+const stages = ["TEXT", "PREVIEW", "INDEX", "QUESTION_GENERATION"] as const;
 const validFile = computed(() => !!file.value && file.value.name.toLowerCase().endsWith(".pptx") && file.value.size <= 20 * 1024 * 1024);
 let timer: ReturnType<typeof setTimeout> | undefined,
   disposed = false,
   generation = 0,
   delay = 2000,
   lastState = "";
-const operations = new Map<string, { key: string; version: number }>();
+const operations = new Map<string, { key: string; version: number; previousJobId?: string | null }>();
 function processing(item: Material) {
   return ["TEXT", "PREVIEW", "INDEX"].some((stage) =>
     ["QUEUED", "RUNNING"].includes(item.stages[stage]?.status ?? ""),
@@ -40,6 +40,7 @@ function label(status: string) {
   return (
     (
       {
+        WAITING: "等待文字提取",
         QUEUED: "等待处理",
         RUNNING: "处理中",
         SUCCEEDED: "已完成",
@@ -51,7 +52,7 @@ function label(status: string) {
   );
 }
 function stageName(stage: string) {
-  return stage === "TEXT" ? "文字提取" : stage === "INDEX" ? "重点定位" : "页面预览";
+  return stage === "QUESTION_GENERATION" ? "课件出题" : stage === "TEXT" ? "文字提取" : stage === "INDEX" ? "重点定位" : "页面预览";
 }
 function availability(item: Material) {
   if (item.capabilities.canReadPreview) {
@@ -98,7 +99,7 @@ async function load(target = page.value, quiet = false) {
   } finally {
     if (!disposed && current === generation) {
       loading.value = false;
-      if (materials.value.some(processing))
+      if (materials.value.some(item => processing(item) || ["QUEUED","RUNNING"].includes(item.stages.QUESTION_GENERATION?.status)))
         timer = setTimeout(() => load(page.value, true), delay);
     }
   }
@@ -164,24 +165,27 @@ async function upload() {
   }
 }
 async function retry(item: Material, stage: string) {
+  const quiz = stage === "QUESTION_GENERATION";
+  const previousJobId = item.stages[stage]?.jobId ?? null;
   const operation = item.id + stage;
   if (!operations.has(operation))
     operations.set(operation, {
       key: crypto.randomUUID(),
       version: item.version,
+      previousJobId,
     });
   const saved = operations.get(operation)!;
   retrying.value = operation;
   error.value = "";
   try {
     await request(
-      `/api/materials/${item.id}/processing-retries`,
+      quiz ? `/api/courses/${props.courseId}/materials/${item.id}/question-generation` : `/api/materials/${item.id}/processing-retries`,
       "POST",
-      { stage, expectedVersion: saved.version },
+      quiz ? { previousJobId: saved.previousJobId } : { stage, expectedVersion: saved.version },
       saved.key,
     );
     operations.delete(operation);
-    notice.value = "已提交重新处理。";
+    notice.value = quiz ? "课件习题已加入生成队列。" : "已提交重新处理。";
     await load(page.value, true);
   } catch (cause) {
     error.value = message(cause);
@@ -249,7 +253,7 @@ onBeforeUnmount(() => {
       <div class="upload-introduction">
         <span class="upload-symbol" aria-hidden="true"><AppIcon name="upload" :size="23" /></span>
         <div><h2>上传课件</h2>
-          <small>PPTX · 最大 20 MiB · 300 页内，可拖入</small>
+          <small>PPTX · 最大 20 MiB · 300 页内，可拖入。上传后由 DeepSeek 根据课件文字生成习题。</small>
         </div>
       </div>
       <div class="upload-controls">
@@ -324,7 +328,9 @@ onBeforeUnmount(() => {
               >{{
                 stageName(stage)
               }}
-              · {{ label(item.stages[stage]?.status ?? "") }}</span
+              · {{ stage === 'QUESTION_GENERATION' && item.stages[stage]?.status === 'NOT_APPLICABLE' ? '尚未生成' :
+                stage === 'QUESTION_GENERATION' && item.stages[stage]?.status === 'WAITING' && item.stages.TEXT?.status === 'FAILED' ? '缺少可用文字' :
+                label(item.stages[stage]?.status ?? "") }}</span
             >
           </div>
           <template v-for="stage in stages" :key="stage"
@@ -344,6 +350,7 @@ onBeforeUnmount(() => {
               </button>
             </p></template
           >
+          <p v-if="item.stages.QUESTION_GENERATION?.resultMessage" class="muted">{{ item.stages.QUESTION_GENERATION.resultMessage }}</p>
           <p
             v-if="
               item.capabilities.canReadPreview &&
@@ -366,7 +373,12 @@ onBeforeUnmount(() => {
             >预览准备中…</span
           >
           <RouterLink class="button secondary" :to="`/materials/${item.id}/summary`"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
-          <div class="material-secondary-actions"><RouterLink class="text-button" :to="{query:{tab:'questions',qMaterial:item.id}}">课件习题</RouterLink><a
+          <div class="material-secondary-actions"><RouterLink class="text-button" :to="{query:{tab:'questions',qMaterial:item.id}}">课件习题</RouterLink>
+          <span v-if="['QUEUED','RUNNING'].includes(item.stages.QUESTION_GENERATION?.status)" class="muted">正在出题…</span>
+          <button v-else-if="item.stages.TEXT?.available && ['SUCCEEDED','NOT_APPLICABLE'].includes(item.stages.QUESTION_GENERATION?.status)"
+            class="text-button" :disabled="!!retrying" @click="retry(item,'QUESTION_GENERATION')">{{
+              item.stages.QUESTION_GENERATION.status === 'SUCCEEDED' ? '补充生成' : '生成课件习题' }}</button>
+          <a
             v-if="item.capabilities.canDownload"
             class="text-button"
             :href="item.originalDownloadUrl + '?disposition=attachment'"

@@ -168,10 +168,11 @@ VALUES(?,?,?,?,?,?,?,?,?)
               """
 SELECT m.id,m.display_name,s.page_no FROM slides s JOIN materials m ON m.id=s.material_id
 WHERE s.id=? AND s.deleted_at IS NULL AND s.text_revision IS NOT NULL
-  AND m.status='ACTIVE' AND m.mapping_status='VERIFIED' AND m.course_id=?
+  AND m.status='ACTIVE' AND (m.mapping_status='VERIFIED' OR ?) AND m.course_id=?
 """,
               (rs, n) -> new SourcePage(rs.getString(1), rs.getString(2), rs.getInt(3), true),
               slide,
+              source.origin() == Origin.MATERIAL,
               course);
       if (refs.isEmpty()) throw invalid("课件页尚未就绪、已失效或不属于当前课程");
       if (source.origin() == Origin.FOCUS

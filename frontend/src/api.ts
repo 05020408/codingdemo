@@ -95,6 +95,7 @@ export interface MaterialStage {
   publishedRevision: number | null;
   requestedRevision: number;
   jobId: string | null;
+  resultMessage?: string | null;
   error: { code: string; message: string; retryable: boolean } | null;
 }
 export interface Material {

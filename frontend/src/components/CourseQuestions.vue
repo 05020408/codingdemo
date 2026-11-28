@@ -250,6 +250,7 @@ onBeforeUnmount(() => {
                   <span v-else>{{ s.materialName }} · 第 {{ s.pageNo }} 页（原页暂不可用）</span>
                 </li>
               </ul>
+              <button v-if="detail.pages.some(s => !s.available)" class="text-button" @click="loadDetail">刷新原页状态</button>
               <div class="item-actions">
                 <button class="button secondary" @click="editor = detail">编辑题目</button>
                 <button class="text-button danger-text" @click="confirmDelete(detail.item)">删除题目</button>

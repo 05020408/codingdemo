@@ -108,7 +108,10 @@ public class MaterialService {
     MaterialRow row = row(owner, id, false);
     Map<String, StageView> stages = new LinkedHashMap<>();
     db.query(
-        "SELECT * FROM material_stages WHERE material_id=? ORDER BY stage",
+        """
+        SELECT s.*,JSON_UNQUOTE(j.result_summary->'$.message') AS result_message FROM material_stages s
+        LEFT JOIN async_jobs j ON j.id=s.job_id AND j.type='MATERIAL_QUIZ' WHERE s.material_id=? ORDER BY s.stage
+        """,
         rs -> {
           String stage = rs.getString("stage"), code = rs.getString("error_code");
           Long published = rs.getObject("published_revision", Long.class);
@@ -120,6 +123,7 @@ public class MaterialService {
                   published,
                   rs.getLong("requested_revision"),
                   rs.getString("job_id"),
+                  rs.getString("result_message"),
                   code == null ? null : new SafeError(code, rs.getString("error_message"), true)));
         },
         id);
@@ -228,9 +232,9 @@ public class MaterialService {
                 for (String stage : List.of("INDEX", "QUESTION_GENERATION"))
                   db.update(
                       "INSERT INTO material_stages(material_id,stage,status)"
-                          + " VALUES(?,?,'NOT_APPLICABLE')",
+                          + " VALUES(?,?,?)",
                       id,
-                      stage);
+                      stage, stage.equals("INDEX") ? "NOT_APPLICABLE" : "WAITING");
                 return new UploadResult(id, "/api/materials/" + id, jobs);
               });
       row(owner, result.materialId(), false);
@@ -372,7 +376,7 @@ public class MaterialService {
         id);
     db.update(
         "UPDATE async_jobs SET status='CANCELLED',finished_at=CURRENT_TIMESTAMP(3) WHERE"
-            + " target_id=? AND type IN ('TEXT_EXTRACT','PREVIEW_RENDER','INDEX_BUILD') AND status"
+            + " target_id=? AND type IN ('TEXT_EXTRACT','PREVIEW_RENDER','INDEX_BUILD','MATERIAL_QUIZ') AND status"
             + " IN ('QUEUED','RUNNING')",
         id);
     db.update(
@@ -596,6 +600,7 @@ public class MaterialService {
       Long publishedRevision,
       long requestedRevision,
       String jobId,
+      String resultMessage,
       SafeError error) {}
 
   public record SafeError(String code, String message, boolean retryable) {}

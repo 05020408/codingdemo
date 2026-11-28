@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import cn.review.common.ApiException;
 import cn.review.chat.ReaderAiClient;
-import cn.review.question.FocusQuizService;
+import cn.review.question.QuizWorker;
 import cn.review.material.*;
 import cn.review.question.QuestionBank;
 import com.fasterxml.jackson.databind.*;
@@ -41,7 +41,7 @@ class MaterialIntegrationTest {
   @Autowired MaterialPipeline pipeline;
   @Autowired MaterialStorage storage;
   @Autowired QuestionBank questionBank;
-  @Autowired FocusQuizService quizzes;
+  @Autowired QuizWorker quizzes;
   @MockitoBean ReaderAiClient quizAi;
   @MockitoBean PreviewConverter converter;
 
@@ -428,6 +428,97 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void materialQuizSamplesTheWholeDeckAndPublishesOnceBeforePreview() throws Exception {
+    Client c = login(), other = login();
+    String course = course(c), root = "/api/courses/" + course;
+    when(quizAi.available()).thenReturn(true);
+    byte[] file = MaterialFixtures.deck(true, 36);
+    String uploadKey = key(), id = upload(c, course, file, uploadKey).path("materialId").asText();
+    assertThat(upload(c, course, file, uploadKey).path("materialId").asText()).isEqualTo(id);
+    doThrow(new ApiException(422, "PREVIEW_FAILED", "预览失败")).when(converter).convert(any(),any(),anyList(),any());
+    drain();
+    JsonNode initial = meta(c,id);
+    var stage = initial.at("/stages/QUESTION_GENERATION");
+    assertThat(stage.path("status").asText()).isEqualTo("QUEUED");
+    assertThat(initial.at("/capabilities/canReadPreview").asBoolean()).isFalse();
+    String job = stage.path("jobId").asText(), endpoint = root+"/materials/"+id+"/question-generation";
+    var batch = Map.of("previousJobId",job);
+    mvc.perform(as(other,body(post(endpoint),batch)).header("Idempotency-Key",key())).andExpect(status().isNotFound());
+    when(quizAi.complete(anyString(),eq(course),anyString(),eq("MATERIAL_QUIZ"),anyString(),any(),any(),any()))
+        .thenAnswer(call -> {
+          JsonNode pages = json.valueToTree((Object)call.getArgument(5));
+          pages = pages.path("pages");
+          assertThat(pages.size()).isEqualTo(12);
+          assertThat(pages.get(0).path("pageNo").asInt()).isBetween(1,4);
+          assertThat(pages.get(11).path("pageNo").asInt()).isBetween(33,36);
+          for (var page : pages) assertThat(page.path("pageNo").asInt()).isNotEqualTo(3);
+          var items = new ArrayList<Map<String,Object>>();
+          for (int index : List.of(1,11)) {
+            var page = pages.get(index);
+            String label = "PAGE " + page.path("pageNo").asInt();
+            items.add(Map.of("kind","SHORT","stem","解释 " + label,"options",List.of(),"answer",label,
+                "explanation","见原文","slideId",page.path("slideId").asText(),"quote",label));
+          }
+          var forged = new HashMap<>(items.get(0));
+          forged.put("quote","原文没有这句话"); items.add(forged);
+          ReaderAiClient.Validator<?> validator = call.getArgument(7);
+          return validator.validate(json.writeValueAsString(Map.of("questions",items)));
+        });
+    assertThat(quizzes.runOne(QuestionBank.Origin.MATERIAL)).isTrue();
+    var published = meta(c,id).at("/stages/QUESTION_GENERATION");
+    assertThat(published.path("status").asText()).isEqualTo("SUCCEEDED");
+    assertThat(published.path("resultMessage").asText()).contains("2 道简答","1 道未通过");
+    String questions = root + "/questions";
+    JsonNode list = data(mvc.perform(get(questions).param("material",id).param("origin","MATERIAL").session(c.session()))
+        .andExpect(jsonPath("$.data.total").value(2)).andReturn());
+    String detail = questions + "/" + list.path("items").get(0).path("id").asText();
+    mvc.perform(get(detail).session(c.session())).andExpect(jsonPath("$.data.pages[0].available").value(false));
+    previewSuccess();
+    retry(c,id,meta(c,id).path("version").asLong(),"PREVIEW",key()); drain();
+    mvc.perform(get(detail).session(c.session())).andExpect(jsonPath("$.data.pages[0].available").value(true));
+    assertThat(meta(c,id).at("/stages/QUESTION_GENERATION/jobId").asText()).isEqualTo(job);
+    String idem = key();
+    var receipt = data(mvc.perform(as(c,body(post(endpoint),batch)).header("Idempotency-Key",idem))
+        .andExpect(status().isAccepted()).andReturn());
+    mvc.perform(as(c,body(post(endpoint),batch)).header("Idempotency-Key",idem))
+        .andExpect(jsonPath("$.data.jobId").value(receipt.path("jobId").asText()));
+    mvc.perform(as(c,body(post(endpoint),batch)).header("Idempotency-Key",key())).andExpect(status().isConflict());
+    quizzes.runOne(QuestionBank.Origin.MATERIAL);
+    assertThat(meta(c,id).at("/stages/QUESTION_GENERATION/resultMessage").asText()).contains("跳过 2 道重复题");
+    mvc.perform(get(questions).param("material",id).session(c.session())).andExpect(jsonPath("$.data.total").value(2));
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM async_jobs WHERE target_id=? AND type='MATERIAL_QUIZ'",Integer.class,id)).isEqualTo(2);
+  }
+
+  @Test
+  void oldDecksOptInAndQuizFailureKeepsPreviewReadable() throws Exception {
+    Client c = login();
+    String course = course(c), id = upload(c,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
+    db.update("UPDATE material_stages SET status='NOT_APPLICABLE' WHERE material_id=? AND stage='QUESTION_GENERATION'",id);
+    previewSuccess(); drain();
+    assertThat(meta(c,id).at("/stages/QUESTION_GENERATION/status").asText()).isEqualTo("NOT_APPLICABLE");
+    when(quizAi.available()).thenReturn(true);
+    when(quizAi.canRequest(anyString(),eq(1))).thenReturn(true);
+    doThrow(new ApiException(502,"AI_OUTPUT_TRUNCATED","内容未完成")).when(quizAi)
+        .complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any());
+    String endpoint="/api/courses/"+course+"/materials/"+id+"/question-generation";
+    String job=data(mvc.perform(as(c,body(post(endpoint),Map.of())).header("Idempotency-Key",key()))
+        .andExpect(status().isAccepted()).andReturn()).path("jobId").asText();
+    quizzes.runOne(QuestionBank.Origin.MATERIAL);
+    JsonNode failed = meta(c,id);
+    assertThat(failed.at("/capabilities/canReadPreview").asBoolean()).isTrue();
+    assertThat(failed.at("/stages/QUESTION_GENERATION/error/code").asText()).isEqualTo("AI_OUTPUT_TRUNCATED");
+    verify(quizAi,times(1)).complete(anyString(),eq(course),eq(job),eq("MATERIAL_QUIZ_REPAIR"),anyString(),any(),any(),any());
+    String retryJob = data(mvc.perform(as(c,body(post(endpoint),Map.of("previousJobId",job))).header("Idempotency-Key",key()))
+        .andExpect(status().isAccepted()).andReturn()).path("jobId").asText();
+    // Model a worker stopping after claiming the retry. Recovery must not contact the provider again.
+    db.update("UPDATE async_jobs SET status='RUNNING',lease_token=id,lease_until=TIMESTAMPADD(MINUTE,-1,NOW(3)) WHERE id=?",retryJob);
+    db.update("UPDATE material_stages SET status='RUNNING' WHERE job_id=?",retryJob);
+    assertThat(quizzes.runOne(QuestionBank.Origin.MATERIAL)).isFalse();
+    verify(quizAi,never()).complete(anyString(),eq(course),eq(retryJob),anyString(),anyString(),any(),any(),any());
+    assertThat(meta(c,id).at("/stages/QUESTION_GENERATION/error/code").asText()).isEqualTo("WORKER_INTERRUPTED");
+  }
+
+  @Test
   void focusQuizPublishesOnlyValidatedNewQuestionsAndReplaysBatch() throws Exception {
     previewSuccess();
     Client c=login(), stranger=login();
@@ -458,7 +549,7 @@ class MaterialIntegrationTest {
     });
     String job=data(mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(status().isAccepted()).andReturn()).path("jobId").asText();
     mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isConflict());
-    assertThat(quizzes.runOne()).isTrue();
+    assertThat(quizzes.runOne(QuestionBank.Origin.FOCUS)).isTrue();
     mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(jsonPath("$.data.jobId").value(job));
     mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.questionCount").value(2))
         .andExpect(jsonPath("$.data.latest.added").value(2)).andExpect(jsonPath("$.data.latest.state").value("SUCCEEDED"));
@@ -467,14 +558,14 @@ class MaterialIntegrationTest {
     mvc.perform(as(c,body(put(root+"/single-practices/"+key()),Map.of("count",1,"focus",focus)))).andExpect(status().isOk())
         .andExpect(jsonPath("$.data.items[0].stem").value("选一个标识"));
     mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
-    quizzes.runOne();
+    quizzes.runOne(QuestionBank.Origin.FOCUS);
     mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.added").value(0))
         .andExpect(jsonPath("$.data.questionCount").value(2));
     // A truncated response is repaired at most once; no part of either response is published.
     doThrow(new ApiException(502,"AI_OUTPUT_TRUNCATED","内容未完成")).when(quizAi)
         .complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any());
     mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
-    quizzes.runOne();
+    quizzes.runOne(QuestionBank.Origin.FOCUS);
     verify(quizAi,times(1)).complete(anyString(),eq(course),anyString(),eq("FOCUS_QUIZ_REPAIR"),anyString(),any(),any(),any());
     mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.state").value("FAILED")).andExpect(jsonPath("$.data.questionCount").value(2));
     // Simulate the student excluding the source while the provider is answering.
@@ -484,9 +575,9 @@ class MaterialIntegrationTest {
       return validator.validate(response);
     }).when(quizAi).complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any());
     mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
-    quizzes.runOne();
+    quizzes.runOne(QuestionBank.Origin.FOCUS);
     mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.state").value("FAILED"))
-        .andExpect(jsonPath("$.data.latest.message").value("重点或关联页已变化，请核对来源后重新生成")).andExpect(jsonPath("$.data.questionCount").value(2));
+        .andExpect(jsonPath("$.data.latest.message").value("课件或关联页已变化，请核对来源后重新生成")).andExpect(jsonPath("$.data.questionCount").value(2));
   }
 
   @Test

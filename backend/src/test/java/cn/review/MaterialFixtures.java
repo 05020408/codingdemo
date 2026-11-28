@@ -6,9 +6,13 @@ import org.apache.poi.xslf.usermodel.XMLSlideShow;
 
 public final class MaterialFixtures {
   public static byte[] deck(boolean text) throws Exception {
+    return deck(text, 4);
+  }
+
+  public static byte[] deck(boolean text, int pageCount) throws Exception {
     try (var ppt = new XMLSlideShow();
         var out = new ByteArrayOutputStream()) {
-      for (int i = 1; i <= 4; i++) {
+      for (int i = 1; i <= pageCount; i++) {
         var slide = ppt.createSlide();
         if (i == 2) slide.getXmlObject().setShow(false);
         if (text && i != 3) {

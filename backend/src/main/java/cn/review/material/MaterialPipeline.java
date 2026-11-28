@@ -1,6 +1,7 @@
 package cn.review.material;
 
 import cn.review.common.ApiException;
+import cn.review.question.MaterialQuizService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.*;
 import java.util.*;
@@ -16,6 +17,7 @@ public class MaterialPipeline {
   private final JdbcTemplate db;
   private final TransactionTemplate tx;
   private final MaterialService materials;
+  private final MaterialQuizService quizzes;
   private final MaterialStorage storage;
   private final PreviewConverter converter;
   private final ObjectMapper json;
@@ -26,6 +28,7 @@ public class MaterialPipeline {
       JdbcTemplate db,
       TransactionTemplate tx,
       MaterialService materials,
+      MaterialQuizService quizzes,
       MaterialStorage storage,
       PreviewConverter converter,
       ObjectMapper json,
@@ -33,6 +36,7 @@ public class MaterialPipeline {
     this.db = db;
     this.tx = tx;
     this.materials = materials;
+    this.quizzes = quizzes;
     this.storage = storage;
     this.converter = converter;
     this.json = json;
@@ -97,11 +101,11 @@ public class MaterialPipeline {
               "UPDATE job_attempts a JOIN async_jobs j ON j.id=a.job_id SET"
                   + " a.outcome='INTERRUPTED',a.finished_at=CURRENT_TIMESTAMP(3),a.error_code='WORKER_INTERRUPTED'"
                   + " WHERE a.outcome='RUNNING' AND j.status='RUNNING' AND j.type NOT IN"
-                  + " ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ') AND j.lease_until<CURRENT_TIMESTAMP(3)");
+                  + " ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ','MATERIAL_QUIZ') AND j.lease_until<CURRENT_TIMESTAMP(3)");
           db.update(
               "UPDATE async_jobs SET"
                   + " status=IF(attempt_count<max_attempts,'QUEUED','FAILED'),lease_token=NULL,lease_until=NULL,error_code='WORKER_INTERRUPTED',error_message='处理被中断，等待恢复或重试',run_after=CURRENT_TIMESTAMP(3)"
-                  + " WHERE status='RUNNING' AND type NOT IN ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ') AND"
+                  + " WHERE status='RUNNING' AND type NOT IN ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ','MATERIAL_QUIZ') AND"
                   + " lease_until<CURRENT_TIMESTAMP(3)");
           db.update(
               "UPDATE material_stages s JOIN async_jobs j ON j.id=s.job_id SET"
@@ -244,6 +248,7 @@ public class MaterialPipeline {
                 claim.revision(),
                 claim.target(),
                 claim.id());
+            quizzes.textReady(claim.owner(), claim.course(), claim.target());
             queueIndex(claim.owner(), claim.course(), claim.target(), claim.revision());
             success(claim);
           });
