@@ -373,3 +373,16 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | PUT /api/courses/{course}/{single-practices 或 short-practices}/{id} | 创建请求可带 `favoritesOnly:true`，从当前收藏中抽取仍可练习的题目。重放已创建的练习沿用原题序和版本；同一练习 ID 改变收藏范围返回 409。 |
 
 来源可用性沿用题目详情的 focusAvailable 和 pages[].available。题源删除后，题目仍在题库即可继续练习。
+
+## Sprint 2 课程复习进展（PB19）
+
+`GET /api/courses/{courseId}/progress` 读取本人有效课程的当前统计，其他账号及不可用课程返回 404。响应含两个对象，所有计数在空课程中均为 0。
+
+| 对象 | 字段 | 口径 |
+| --- | --- | --- |
+| focus | total，confirmed，candidateOnly | 有效重点总数、有已确认原页的重点数、仅有候选页的重点数。每项重点只归入一个定位类别。仅计仍在本课程、可用且重点和页面文字版本一致的关联。 |
+| focus | mastered | 学生手动标为已掌握的有效重点数。 |
+| practice | correct，graded，ungraded | 历次单选作答的答对数、已判分数、无答案作答数。正确率按 correct / graded 四舍五入至整数百分比，零分母显示“暂无正确率”。 |
+| practice | shortRated，shortSubmitted | 已完成自评、已提交正文（含待自评）的简答次数。 |
+
+跨练习重做同题会新增一次作答。同一次提交重试只计一次。历史作答依据已保存的结果统计，跳过和未提交的题目不参与上述计数。

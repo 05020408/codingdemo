@@ -28,6 +28,16 @@ public class CourseService {
         if(row==null || !"ACTIVE".equals(row.status())) throw ApiException.missing();
         return row.view();
     }
+    public record FocusProgress(long total, long confirmed, long candidateOnly, long mastered) {}
+    public record PracticeProgress(long graded, long correct, long ungraded, long shortSubmitted, long shortRated) {}
+    public record Progress(FocusProgress focus, PracticeProgress practice) {}
+
+    @Transactional(readOnly = true)
+    public Progress progress(String owner, String id) {
+        get(owner, id);
+        return new Progress(courses.focusProgress(id), courses.practiceProgress(id));
+    }
+
     public CourseRow.CourseView create(String owner,String key,Create input) {
         String name=ApiException.text(input.name(),"课程名称",1,100);
         String remark=ApiException.text(input.remark(),"课程备注",0,1000);

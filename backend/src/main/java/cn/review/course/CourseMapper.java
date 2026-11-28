@@ -15,6 +15,35 @@ public interface CourseMapper {
     CourseRow byOwner(@Param("id")String id,@Param("owner")String owner);
     @Select("SELECT "+COLUMNS+" FROM courses WHERE id=#{id} AND owner_id=#{owner} FOR UPDATE")
     CourseRow lock(@Param("id")String id,@Param("owner")String owner);
+    @Select("""
+        SELECT COUNT(*) AS total,
+               COUNT(CASE WHEN location = 2 THEN 1 END) AS confirmed,
+               COUNT(CASE WHEN location = 1 THEN 1 END) AS candidateOnly,
+               COUNT(CASE WHEN mastery_status = 'MASTERED' THEN 1 END) AS mastered
+        FROM (
+          SELECT f.mastery_status, (
+            SELECT MAX(CASE WHEN l.decision = 'CONFIRMED' THEN 2 ELSE 1 END)
+            FROM focus_slide_links l
+            JOIN slides s ON s.id = l.slide_id AND s.deleted_at IS NULL
+            JOIN materials m ON m.id = s.material_id AND m.status = 'ACTIVE' AND m.course_id = f.course_id
+            WHERE l.focus_id = f.id AND l.decision IN ('CANDIDATE','CONFIRMED')
+              AND l.matched_focus_revision = f.content_revision AND l.matched_text_revision = s.text_revision
+          ) AS location
+          FROM focus_items f WHERE f.course_id = #{course} AND f.deleted_at IS NULL
+        ) focus_locations
+        """)
+    CourseService.FocusProgress focusProgress(String course);
+
+    @Select("""
+        SELECT COUNT(CASE WHEN outcome IN ('CORRECT','INCORRECT') THEN 1 END) AS graded,
+               COUNT(CASE WHEN outcome = 'CORRECT' THEN 1 END) AS correct,
+               COUNT(CASE WHEN outcome = 'UNGRADED' THEN 1 END) AS ungraded,
+               COUNT(CASE WHEN outcome IN ('REVEALED','RATED') THEN 1 END) AS shortSubmitted,
+               COUNT(CASE WHEN outcome = 'RATED' THEN 1 END) AS shortRated
+        FROM practice_items WHERE course_id = #{course}
+        """)
+    CourseService.PracticeProgress practiceProgress(String course);
+
     @Insert("INSERT INTO courses(id,owner_id,name,remark) VALUES(#{id},#{owner},#{name},#{remark})")
     void insert(@Param("id")String id,@Param("owner")String owner,@Param("name")String name,@Param("remark")String remark);
     @Update("UPDATE courses SET name=#{name},remark=#{remark},row_version=row_version+1,updated_at=CURRENT_TIMESTAMP(3) WHERE id=#{id} AND owner_id=#{owner} AND status='ACTIVE' AND row_version=#{version}")

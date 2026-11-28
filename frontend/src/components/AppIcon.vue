@@ -21,6 +21,7 @@ const paths = {
   chevron: "M9 5l7 7-7 7",
   close: "M6 6l12 12 M18 6L6 18",
   refresh: "M20 7v5h-5 M4 17v-5h5 M6 6a8 8 0 0 1 14 6 M18 18a8 8 0 0 1-14-6",
+  chart: "M4 4v16h16 M8 16v-4 M13 16V8 M18 16V5",
   clock: "M12 8v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
   previous: "M15 5l-7 7 7 7",
   outline: "M4 4h16v16H4z M9 4v16 M12 8h5 M12 12h5 M12 16h5",

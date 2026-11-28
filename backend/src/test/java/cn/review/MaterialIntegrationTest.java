@@ -681,9 +681,65 @@ class MaterialIntegrationTest {
     mvc.perform(as(c,body(put(unknown),Map.of("count",10)))).andExpect(jsonPath("$.data.items.length()").value(1));
     mvc.perform(as(c,body(put(unknown+"/items/1"),Map.of("optionId","opt-y")))).andExpect(jsonPath("$.data.score.ungraded").value(1))
         .andExpect(jsonPath("$.data.score.graded").value(0)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(get("/api/courses/"+course+"/progress").session(c.session()))
+        .andExpect(jsonPath("$.data.practice.graded").value(1)).andExpect(jsonPath("$.data.practice.correct").value(0))
+        .andExpect(jsonPath("$.data.practice.ungraded").value(1));
     mvc.perform(as(c,delete("/api/courses/"+course).param("expectedVersion","1").header("Idempotency-Key",key()))).andExpect(status().isAccepted());
     drain();
     assertThat(db.queryForObject("SELECT COUNT(*) FROM practice_items WHERE course_id=?",Integer.class,course)).isZero();
+  }
+
+  @Test
+  void courseProgressCountsCurrentLocationsAndKeepsMasteryIndependent() throws Exception {
+    previewSuccess();
+    Client student = login(), other = login();
+    String course = course(student), root = "/api/courses/" + course, progress = root + "/progress";
+    mvc.perform(get(progress).session(other.session())).andExpect(status().isNotFound());
+    mvc.perform(get(progress).session(student.session())).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.focus.total").value(0))
+        .andExpect(jsonPath("$.data.practice.graded").value(0));
+
+    String material = upload(student, course, MaterialFixtures.deck(true), key()).path("materialId").asText();
+    drain();
+    var pages = slides(student, material);
+    String id = data(mvc.perform(as(student, body(post(root + "/focuses"), Map.of("content", "页标识")))
+        .header("Idempotency-Key", key())).andExpect(status().isCreated()).andReturn()).path("id").asText();
+    String focus = "/api/focuses/" + id;
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(as(student, body(put(focus + "/matches/" + pages.get(i).path("id").asText()),
+          Map.of("decision", "CONFIRMED", "expectedFocusVersion", i + 1)))).andExpect(status().isOk());
+    }
+    mvc.perform(as(student, body(put("/api/materials/" + material + "/reading-progress"),
+        Map.of("lastPageNo", 2)))).andExpect(status().isOk());
+    String owner = db.queryForObject("SELECT owner_id FROM courses WHERE id=?", String.class, course);
+    var options = List.of(new QuestionBank.Option("A", "甲"), new QuestionBank.Option("B", "乙"));
+    var source = new QuestionBank.Source(QuestionBank.Origin.UPLOAD, key(), null, List.of(), "自测.pdf", "第 1 题");
+    questionBank.publish(owner, course, QuestionBank.Kind.SINGLE, new QuestionBank.Body("选甲", options, "A", ""), source);
+    String run = root + "/single-practices/" + key();
+    mvc.perform(as(student, body(put(run), Map.of("count", 1)))).andExpect(status().isOk());
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(as(student, body(put(run + "/items/1"), Map.of("optionId", "A")))).andExpect(status().isOk());
+    }
+    mvc.perform(get(progress).session(student.session()))
+        .andExpect(jsonPath("$.data.focus.confirmed").value(1))
+        .andExpect(jsonPath("$.data.focus.total").value(1))
+        .andExpect(jsonPath("$.data.focus.mastered").value(0))
+        .andExpect(jsonPath("$.data.practice.correct").value(1))
+        .andExpect(jsonPath("$.data.practice.graded").value(1));
+
+    db.update("UPDATE focus_slide_links SET decision='CANDIDATE' WHERE focus_id=?", id);
+    mvc.perform(get(progress).session(student.session()))
+        .andExpect(jsonPath("$.data.focus.confirmed").value(0))
+        .andExpect(jsonPath("$.data.focus.candidateOnly").value(1));
+    mvc.perform(as(student, body(patch(focus), Map.of("masteryStatus", "MASTERED",
+        "content", "调整后的重点", "expectedVersion", 3)))).andExpect(status().isOk());
+    mvc.perform(get(progress).session(student.session()))
+        .andExpect(jsonPath("$.data.focus.candidateOnly").value(0))
+        .andExpect(jsonPath("$.data.focus.mastered").value(1));
+    String otherCourse = course(student);
+    mvc.perform(get("/api/courses/" + otherCourse + "/progress").session(student.session()))
+        .andExpect(jsonPath("$.data.focus.total").value(0))
+        .andExpect(jsonPath("$.data.practice.graded").value(0));
   }
 
   @Test

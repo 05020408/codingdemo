@@ -5,6 +5,7 @@ import { message, request } from "../api";
 import type { Course } from "../api";
 import { courseIcon, courseTheme, formatDate } from "../coursePresentation";
 import AppIcon from "../components/AppIcon.vue";
+import CourseProgress from "../components/CourseProgress.vue";
 import CourseActions from "../components/CourseActions.vue";
 import MaterialList from "../components/MaterialList.vue";
 import FocusPanel from "../components/FocusPanel.vue";
@@ -15,7 +16,7 @@ import CourseQuestions from "../components/CourseQuestions.vue";
 
 const route = useRoute(), router = useRouter();
 const course = ref<Course | null>(null), loading = ref(true), error = ref(""), notice = ref("");
-const tab = computed(() => ["focus", "chat", "notes", "questions"].includes(String(route.query.tab)) ? String(route.query.tab) : "materials");
+const tab = computed(() => ["focus", "chat", "notes", "questions", "progress"].includes(String(route.query.tab)) ? String(route.query.tab) : "materials");
 let generation = 0, disposed = false;
 async function load() {
   const current = ++generation;
@@ -67,8 +68,10 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <RouterLink :to="{ query: { ...route.query, tab: 'chat' } }" :class="{ active: tab === 'chat' }" :aria-current="tab === 'chat' ? 'page' : undefined"><span class="tab-glyph" aria-hidden="true">问</span>答疑记录</RouterLink>
         <RouterLink :to="{ query: { tab: 'notes', notePage: route.query.notePage, noteQ: route.query.noteQ } }" :class="{ active: tab === 'notes' }" :aria-current="tab === 'notes' ? 'page' : undefined"><AppIcon name="edit" :size="18" />笔记</RouterLink>
         <RouterLink :to="{ query: { tab: 'questions' } }" :class="{ active: tab === 'questions' }" :aria-current="tab === 'questions' ? 'page' : undefined"><AppIcon name="outline" :size="18" />习题</RouterLink>
+        <RouterLink :to="{ query: { tab: 'progress' } }" :class="{ active: tab === 'progress' }" :aria-current="tab === 'progress' ? 'page' : undefined"><AppIcon name="chart" :size="18" />复习进展</RouterLink>
       </nav>
       <FocusPanel v-if="tab === 'focus'" :key="course.id" :course-id="course.id" />
+      <CourseProgress v-else-if="tab === 'progress'" :key="course.id" :course-id="course.id" />
       <ChatHistory v-else-if="tab === 'chat'" :course-id="course.id" />
       <CourseNotes v-else-if="tab === 'notes'" :course-id="course.id" />
       <MistakeBook v-else-if="tab === 'questions' && route.query.book === 'mistakes'" :key="course.id" :course-id="course.id" />

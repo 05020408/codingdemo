@@ -19,6 +19,11 @@ public class CourseController {
     ResponseEntity<Api<CourseRow.CourseView>> create(@AuthenticationPrincipal StudentPrincipal user,@RequestHeader("Idempotency-Key")String key,@RequestBody CourseService.Create body,HttpServletRequest request) { return ResponseEntity.status(201).body(Api.ok(courses.create(user.id(),key,body),request)); }
     @GetMapping("/{id}")
     Api<CourseRow.CourseView> get(@PathVariable String id,@AuthenticationPrincipal StudentPrincipal user,HttpServletRequest request) { return Api.ok(courses.get(user.id(),id),request); }
+    @GetMapping("/{id}/progress")
+    Api<CourseService.Progress> progress(@PathVariable String id, @AuthenticationPrincipal StudentPrincipal user,
+                                        HttpServletRequest request) {
+        return Api.ok(courses.progress(user.id(), id), request);
+    }
     @PatchMapping("/{id}")
     Api<CourseRow.CourseView> patch(@PathVariable String id,@AuthenticationPrincipal StudentPrincipal user,@RequestBody CourseService.Edit body,HttpServletRequest request) { return Api.ok(courses.patch(user.id(),id,body),request); }
     @DeleteMapping("/{id}")
