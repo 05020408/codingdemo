@@ -48,7 +48,7 @@ public class PracticeSessions {
       int version,
       String stem,
       boolean favorite,
-      boolean deleted,
+      boolean deleted, int mistakeCount, boolean canResolveMistake,
       List<QuestionBank.Option> options,
       String outcome,
       Written written,
@@ -234,6 +234,7 @@ WHERE s.course_id=? AND (? IS NULL OR s.kind=?) GROUP BY s.course_id,s.id ORDER 
       """
 FROM practice_items i JOIN question_versions v ON v.question_id=i.question_id AND v.version=i.version
 JOIN questions q ON q.id=i.question_id
+LEFT JOIN question_mistakes m ON m.question_id=i.question_id AND m.active
 WHERE i.course_id=? AND i.practice_id=?
 """;
 
@@ -261,7 +262,8 @@ ORDER BY i.position_no,p.material_name,p.material_id,p.page_no
     var items =
         db.query(
             """
-SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.options_json,q.favorite,q.deleted,
+SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.options_json,q.favorite,q.deleted,COALESCE(m.wrong_count,0) mistake_count,
+  (NOT q.deleted AND m.last_wrong_at <= COALESCE(i.rated_at,i.submitted_at) AND (i.outcome='CORRECT' OR i.self_rating='MASTERED')) can_resolve,
   i.answer_text,i.draft_version,i.self_rating,(v.answer <> '') AS has_reference,
   IF(i.selected_id IS NOT NULL OR i.outcome IN ('REVEALED','RATED'),v.answer,NULL) AS answer,
   IF(i.selected_id IS NOT NULL OR i.outcome IN ('REVEALED','RATED'),v.explanation,NULL) AS explanation
@@ -298,7 +300,7 @@ SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.op
                   rs.getString("question_id"),
                   rs.getInt("version"),
                   rs.getString("stem"),rs.getBoolean("favorite"),rs.getBoolean("deleted"),
-                  choices,
+                  rs.getInt("mistake_count"),rs.getBoolean("can_resolve"),choices,
                   rs.getString("outcome"),
                   written,
                   feedback);

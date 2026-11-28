@@ -70,6 +70,22 @@ onBeforeRouteUpdate(async (to, from) => {
   if (to.query.step !== from.query.step && Number(to.query.step) !== item.value?.position)
     return (await editor.value?.flush()) ?? true;
 });
+const reviewNotice = ref(""), kept = ref("");
+const reviewCount = computed(() => session.value?.items.filter(i => i.mistakeCount > 0 && !i.deleted).length ?? 0);
+async function dismissMistake(current: PracticeItem) {
+  if (busy.value || !current.canResolveMistake) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    await request(`/api/courses/${course}/mistakes/${current.questionId}/dismissal`, "PUT", {expectedCount:current.mistakeCount});
+    current.mistakeCount = 0;
+    current.canResolveMistake = false;
+    reviewNotice.value = "已移出待巩固，历次作答仍可查看。";
+  } catch(e) {
+    if (e instanceof ApiError && e.status === 409) await load();
+    error.value = message(e);
+  } finally {busy.value = false;}
+}
 const finishDialog = ref<HTMLDialogElement>();
 let alive = true;
 async function load() {
@@ -164,6 +180,8 @@ function optionText(i: PracticeItem, key?: string) {
 watch(
   () => item.value?.position,
   () => {
+    reviewNotice.value = "";
+    kept.value = "";
     choice.value = "";
     error.value = "";
   },
@@ -229,6 +247,7 @@ onBeforeUnmount(() => {
             {{ session.score.ungraded }} 题
           </p>
         </template>
+        <p v-if="reviewCount">本场还有 {{ reviewCount }} 道题在待巩固列表中。</p>
         <RouterLink v-if="!bankFilters.book" class="text-button" :to="{path:'/courses/'+course,query:{tab:'questions',book:'mistakes'}}">查看错题本</RouterLink>
         <ol class="review">
           <li v-for="i in session.items" :key="i.position">
@@ -318,6 +337,12 @@ onBeforeUnmount(() => {
               <p v-if="item.feedback.explanation">解析：{{ item.feedback.explanation }}</p>
             </template>
           </div>
+          <div v-if="item.canResolveMistake && kept !== item.questionId" class="action-row">
+            <button class="button secondary" :disabled="busy" @click="dismissMistake(item)">移出待巩固</button>
+            <button class="text-button" :disabled="busy" @click="kept = item.questionId; reviewNotice = '已保留在错题本。'">保留再练</button>
+          </div>
+          <p v-if="reviewNotice" role="status" class="notice">{{reviewNotice}}</p>
+          <p v-else-if="item.mistakeCount && (item.outcome === 'INCORRECT' || ['UNFAMILIAR','PARTIAL'].includes(item.written?.rating ?? ''))" class="muted">已收录在错题本，可稍后重练。</p>
           <ul v-if="item.feedback?.pages.length" class="sources">
             <li v-for="s in item.feedback.pages" :key="s.materialId + ':' + s.pageNo">
               <RouterLink

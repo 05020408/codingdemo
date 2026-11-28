@@ -18,6 +18,8 @@ export interface PracticeItem {
   version: number;
   favorite: boolean;
   deleted: boolean;
+  mistakeCount: number;
+  canResolveMistake: boolean;
   stem: string;
   options: QuestionBody["options"];
   outcome: keyof typeof outcomeLabels;

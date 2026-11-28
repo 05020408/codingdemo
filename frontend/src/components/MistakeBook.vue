@@ -19,6 +19,7 @@ interface Mistake {
   origin: keyof typeof origins;
   wrongCount: number;
   lastWrongAt: string;
+  recentResult: keyof typeof ratingLabels | keyof typeof outcomeLabels | null;
   deleted: boolean;
 }
 interface Listing {
@@ -34,6 +35,10 @@ interface Attempt {
   time: string;
   outcome: keyof typeof outcomeLabels;
   rating: Rating | null;
+}
+function recentLabel(value: Mistake["recentResult"]) {
+  if (!value) return "暂无记录";
+  return value in ratingLabels ? ratingLabels[value as Rating] : outcomeLabels[value as keyof typeof outcomeLabels];
 }
 const props = defineProps<{ courseId: string }>();
 const route = useRoute(),
@@ -219,7 +224,7 @@ onBeforeUnmount(() => {
             {{ item.wrongCount }} 次</small
           >
           <h3>{{ item.stem }}</h3>
-          <small>最近一次需复习 · {{ date(item.lastWrongAt) }}</small>
+          <small>最近作答：{{ recentLabel(item.recentResult) }} · 上次收录 {{ date(item.lastWrongAt) }}</small>
           <div class="actions">
             <button
               v-if="!item.deleted"
@@ -249,7 +254,7 @@ onBeforeUnmount(() => {
               :disabled="action"
               @click="dismiss(item)"
             >
-              移出错题本
+              移出待巩固
             </button>
           </div>
           <section

@@ -911,7 +911,9 @@ class MaterialIntegrationTest {
     String third=base+key();
     mvc.perform(as(c,body(put(third),Map.of("count",20,"mistakeScope","ALL")))).andExpect(jsonPath("$.data.items.length()").value(1));
     mvc.perform(as(c,body(put(third+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.score.percent").value(100));
-    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.items[0].wrongCount").value(2));
+    mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.items[0].wrongCount").value(2))
+        .andExpect(jsonPath("$.data.items[0].recentResult").value("CORRECT"));
+    mvc.perform(get(third).session(c.session())).andExpect(jsonPath("$.data.items[0].canResolveMistake").value(true));
     mvc.perform(get(detail+"/attempts").session(c.session())).andExpect(jsonPath("$.data.length()").value(3))
         .andExpect(jsonPath("$.data[0].outcome").value("CORRECT")).andExpect(jsonPath("$.data[2].version").value(1));
     for(int i=0;i<2;i++) mvc.perform(as(c,body(put(detail+"/dismissal"),Map.of("expectedCount",2)))).andExpect(status().isNoContent());

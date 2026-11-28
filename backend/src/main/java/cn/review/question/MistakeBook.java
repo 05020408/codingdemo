@@ -17,7 +17,7 @@ class MistakeBook {
       String stem,
       int wrongCount,
       Instant lastWrongAt,
-      boolean deleted) {}
+      boolean deleted, String recentResult) {}
 
   record Listing(List<Item> items, long total, long singleCount, long shortCount) {}
 
@@ -71,7 +71,12 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1, active=TRUE,last_wrong_at=CUR
             course);
     var items =
         db.query(
-            "SELECT q.id,q.kind,q.origin,v.stem,m.wrong_count,m.last_wrong_at,q.deleted "
+            """
+            SELECT q.id,q.kind,q.origin,v.stem,m.wrong_count,m.last_wrong_at,q.deleted,
+              (SELECT COALESCE(i.self_rating,i.outcome) FROM practice_items i WHERE i.course_id=q.course_id
+               AND i.question_id=q.id AND i.submitted_at IS NOT NULL
+               ORDER BY COALESCE(i.rated_at,i.submitted_at) DESC,i.practice_id DESC LIMIT 1) recent_result
+            """
                 + ACTIVE
                 + """
                   JOIN question_versions v ON v.question_id=q.id AND v.version=q.version
@@ -85,7 +90,7 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1, active=TRUE,last_wrong_at=CUR
                     rs.getString(4),
                     rs.getInt(5),
                     rs.getTimestamp(6).toInstant(),
-                    rs.getBoolean(7)),
+                    rs.getBoolean(7),rs.getString(8)),
             course,
             offset(page, 20));
     return new Listing(items, totals[0], totals[1], totals[2]);
