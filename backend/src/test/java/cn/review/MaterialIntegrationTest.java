@@ -468,9 +468,12 @@ class MaterialIntegrationTest {
         .containsExactly("syn","ack");
     assertThat(db.queryForObject("SELECT stem FROM question_versions WHERE question_id=? AND version=1",String.class,id))
         .isEqualTo(body.stem());
+    mvc.perform(as(c,body(put(endpoint+"/"+focusQuestion+"/favorite"),Map.of("favorite",true)))).andExpect(status().isOk());
     mvc.perform(as(c,delete("/api/materials/" + material).param("expectedVersion","1").header("Idempotency-Key",key())))
         .andExpect(status().isAccepted());
     drain();
+    mvc.perform(as(c,body(put("/api/courses/"+course+"/short-practices/"+key()),Map.of("favoritesOnly",true,"count",5))))
+        .andExpect(jsonPath("$.data.items.length()").value(1)).andExpect(jsonPath("$.data.items[0].questionId").value(focusQuestion));
     mvc.perform(get(endpoint + "/" + focusQuestion).session(c.session())).andExpect(jsonPath("$.data.pages[0].available").value(false))
         .andExpect(jsonPath("$.data.pages[0].materialName").value("样例.pptx"));
     mvc.perform(as(c,delete("/api/courses/" + course).param("expectedVersion","1").header("Idempotency-Key",key())))
@@ -681,6 +684,48 @@ class MaterialIntegrationTest {
     mvc.perform(as(c,delete("/api/courses/"+course).param("expectedVersion","1").header("Idempotency-Key",key()))).andExpect(status().isAccepted());
     drain();
     assertThat(db.queryForObject("SELECT COUNT(*) FROM practice_items WHERE course_id=?",Integer.class,course)).isZero();
+  }
+
+  @Test
+  void favoritesArePrivateIdempotentAndIndependentFromMistakes() throws Exception {
+    Client c=login(), stranger=login();
+    String course=course(c), unrelated=course(c), root="/api/courses/"+course, list=root+"/questions";
+    String owner=db.queryForObject("SELECT owner_id FROM courses WHERE id=?",String.class,course);
+    var options=List.of(new QuestionBank.Option("a","TCP"),new QuestionBank.Option("b","UDP"));
+    String q=questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,new QuestionBank.Body("协议",options,"a","旧答案"),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"练习.docx","第 1 段"));
+    questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,new QuestionBank.Body("范围外",options,"a",""),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"练习.docx","第 2 段"));
+    String flag=list+"/"+q+"/favorite", run=root+"/single-practices/"+key();
+    var yes=Map.of("favorite",true); var no=Map.of("favorite",false);
+    var favorites=Map.of("favoritesOnly",true,"count",20);
+    mvc.perform(as(stranger,body(put(flag),yes))).andExpect(status().isNotFound());
+    mvc.perform(as(c,body(put("/api/courses/"+unrelated+"/questions/"+q+"/favorite"),yes))).andExpect(status().isNotFound());
+    mvc.perform(as(c,body(put(flag),Map.of()))).andExpect(status().isBadRequest());
+    for(int i=0;i<2;i++) mvc.perform(as(c,body(put(flag),yes))).andExpect(jsonPath("$.data.favorite").value(true));
+    mvc.perform(get(list).param("favoritesOnly","true").session(c.session())).andExpect(jsonPath("$.data.total").value(1))
+        .andExpect(jsonPath("$.data.items[0].favorite").value(true)).andExpect(jsonPath("$.data.items[0].version").value(1));
+    mvc.perform(as(c,body(put(run),favorites))).andExpect(jsonPath("$.data.items.length()").value(1))
+        .andExpect(jsonPath("$.data.items[0].questionId").value(q)).andExpect(jsonPath("$.data.items[0].feedback").doesNotExist());
+    mvc.perform(as(c,body(put(run),Map.of("count",20)))).andExpect(status().isConflict());
+    mvc.perform(as(c,body(put(run+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.items[0].outcome").value("INCORRECT"));
+    for(int i=0;i<2;i++) mvc.perform(as(c,body(put(flag),no))).andExpect(status().isOk());
+    mvc.perform(get(root+"/mistakes").session(c.session())).andExpect(jsonPath("$.data.items[0].wrongCount").value(1));
+    mvc.perform(get(list).param("favoritesOnly","true").session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(as(c,body(put(root+"/single-practices/"+key()),favorites))).andExpect(status().isUnprocessableEntity());
+    mvc.perform(as(c,body(put(run),favorites))).andExpect(jsonPath("$.data.items[0].version").value(1));
+    mvc.perform(as(c,body(put(flag),yes))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(root+"/mistakes/"+q+"/dismissal"),Map.of("expectedCount",1)))).andExpect(status().isNoContent());
+    mvc.perform(get(list+"/"+q).session(c.session())).andExpect(jsonPath("$.data.item.favorite").value(true));
+    questionBank.edit(owner,course,q,new QuestionBank.Edit(1,new QuestionBank.Body("新版协议",options,"a","新答案")));
+    questionBank.delete(owner,course,q,2);
+    mvc.perform(as(c,body(put(flag),yes))).andExpect(status().isConflict());
+    mvc.perform(get(list).param("favoritesOnly","true").session(c.session())).andExpect(jsonPath("$.data.items[0].deleted").value(true))
+        .andExpect(jsonPath("$.data.singleCount").value(0)).andExpect(jsonPath("$.data.total").value(1));
+    mvc.perform(as(c,body(put(root+"/single-practices/"+key()),favorites))).andExpect(status().isUnprocessableEntity());
+    mvc.perform(get(run).session(c.session())).andExpect(jsonPath("$.data.items[0].feedback.explanation").value("旧答案"));
+    mvc.perform(as(c,body(put(flag),no))).andExpect(status().isOk());
+    mvc.perform(get(list).param("favoritesOnly","true").session(c.session())).andExpect(jsonPath("$.data.total").value(0));
   }
 
   @Test

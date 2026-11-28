@@ -9,6 +9,7 @@ const props = defineProps<{
   material: string;
   focus: string;
   mistakesOnly?: boolean;
+  favoritesOnly?: boolean;
   singleCount: number;
   shortCount: number;
 }>();
@@ -17,9 +18,14 @@ const router = useRouter(),
 const size = ref(10),
   busy = ref(false),
   error = ref("");
-const kind = ref<PracticeKind>(props.mistakesOnly && !props.singleCount && props.shortCount > 0 ? "SHORT" : "SINGLE");
+const kind = ref<PracticeKind>((props.mistakesOnly || props.favoritesOnly) && !props.singleCount && props.shortCount > 0 ? "SHORT" : "SINGLE");
 const available = computed(() => (kind.value === "SINGLE" ? props.singleCount : props.shortCount));
 const label = computed(() => (kind.value === "SINGLE" ? "单选" : "简答"));
+watch([() => props.favoritesOnly, () => props.singleCount, () => props.shortCount], () => {
+  if (!props.favoritesOnly || available.value) return;
+  if (props.shortCount) kind.value = "SHORT";
+  else if (props.singleCount) kind.value = "SINGLE";
+});
 const limit = computed(() => Math.min(100, available.value));
 let retryId = "",
   retryBody = "",
@@ -36,7 +42,7 @@ function location(id: string, mode: PracticeKind) {
   const { qOrigin, qFocus, qMaterial, qPage } = route.query;
   return {
     path: "/courses/" + props.courseId + (mode === "SHORT" ? "/short-practices/" : "/practices/") + id,
-    query: { qOrigin, qFocus, qMaterial, qPage, ...(props.mistakesOnly ? {book:"mistakes", wrongPage:route.query.wrongPage} : {}) },
+    query: { qOrigin, qFocus, qMaterial, qPage, book:props.favoritesOnly ? "favorites" : undefined, ...(props.mistakesOnly ? {book:"mistakes", wrongPage:route.query.wrongPage} : {}) },
   };
 }
 async function start() {
@@ -46,6 +52,7 @@ async function start() {
     material: props.material,
     focus: props.focus,
     count: size.value,
+    favoritesOnly: props.favoritesOnly || undefined,
     mistakeScope: props.mistakesOnly ? "ALL" : undefined,
   };
   const key = JSON.stringify([kind.value, body]);
@@ -122,7 +129,7 @@ onBeforeUnmount(() => {
       >
     </form>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <details v-if="!mistakesOnly" @toggle="toggle">
+    <details v-if="!mistakesOnly && !favoritesOnly" @toggle="toggle">
       <summary>练习记录</summary>
       <p role="status" v-if="historyBusy">正在加载…</p>
       <p v-if="historyError" class="error" role="alert">

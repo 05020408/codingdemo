@@ -22,11 +22,12 @@ public class QuestionController {
       @RequestParam(required = false) QuestionBank.Origin origin,
       @RequestParam(defaultValue = "") String material,
       @RequestParam(defaultValue = "") String focus,
+      @RequestParam(defaultValue = "false") boolean favoritesOnly,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int size,
       @AuthenticationPrincipal StudentPrincipal user,
       HttpServletRequest request) {
-    return Api.ok(bank.list(user.id(), course, origin, material, focus, page, size), request);
+    return Api.ok(bank.list(user.id(), course, origin, material, focus, favoritesOnly, page, size), request);
   }
 
   @GetMapping("/{id}")
@@ -36,6 +37,14 @@ public class QuestionController {
       @AuthenticationPrincipal StudentPrincipal user,
       HttpServletRequest request) {
     return Api.ok(bank.get(user.id(), course, id), request);
+  }
+
+  @PutMapping("/{id}/favorite")
+  Api<QuestionBank.Favorite> favorite(
+      @PathVariable String course, @PathVariable String id,
+      @RequestBody QuestionBank.Favorite input, @AuthenticationPrincipal StudentPrincipal user,
+      HttpServletRequest request) {
+    return Api.ok(bank.favorite(user.id(),course,id,input),request);
   }
 
   @PutMapping("/{id}")

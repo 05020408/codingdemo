@@ -10,6 +10,7 @@ import {
   type QuestionDetail,
   type QuestionItem,
 } from "../questions";
+import QuestionFavorite from "./QuestionFavorite.vue";
 import QuestionImport from "./QuestionImport.vue";
 import QuestionEditor from "./QuestionEditor.vue";
 import PracticeLauncher from "./PracticeLauncher.vue";
@@ -28,6 +29,7 @@ const page = computed(() => {
   const value = Number(param("qPage"));
   return Number.isInteger(value) && value > 0 && value <= 1000000 ? value : 1;
 });
+const favoritesOnly = computed(() => param("book") === "favorites");
 const id = computed(() => param("qId"));
 const list = ref<BankListing>(),
   detail = ref<QuestionDetail>();
@@ -53,6 +55,7 @@ let listRun = 0,
 function query(changes: Record<string, string | undefined>) {
   return {
     tab: "questions",
+    book: favoritesOnly.value ? "favorites" : undefined,
     qPage: page.value > 1 ? String(page.value) : undefined,
     qId: id.value || undefined,
     qOrigin: origin.value || undefined,
@@ -82,6 +85,7 @@ async function load() {
   try {
     const params = new URLSearchParams({
       page: String(page.value),
+      favoritesOnly: String(favoritesOnly.value),
       origin: origin.value,
       material: material.value,
       focus: focus.value,
@@ -111,6 +115,15 @@ async function loadDetail() {
     if (run === detailRun) detail.value = data;
   } catch (cause) {
     if (run === detailRun) detailError.value = message(cause);
+  }
+}
+async function favoriteSaved(questionId: string, favorite: boolean) {
+  const item = list.value?.items.find(q => q.id === questionId);
+  if (item) item.favorite = favorite;
+  if (detail.value?.item.id === questionId) detail.value.item.favorite = favorite;
+  if (favoritesOnly.value && !favorite) {
+    if (id.value === questionId) await router.replace({query: query({qId: undefined})});
+    await load();
   }
 }
 async function saved(value: QuestionDetail) {
@@ -149,7 +162,7 @@ async function remove() {
     deleting.value = false;
   }
 }
-watch([() => props.courseId, origin, material, focus, page], load, { immediate: true });
+watch([() => props.courseId, origin, material, focus, page, favoritesOnly], load, { immediate: true });
 watch([() => props.courseId, id], loadDetail, { immediate: true });
 onBeforeUnmount(() => {
   listRun++;
@@ -160,10 +173,13 @@ onBeforeUnmount(() => {
 <template>
   <section aria-labelledby="bank-title" class="question-bank">
     <header>
-      <h2 id="bank-title">课程题库</h2>
+      <h2 id="bank-title">{{ favoritesOnly ? "我的收藏" : "课程题库" }}</h2>
       <span v-if="list && !loading && !error" class="muted">{{ list.total }} 道</span>
-      <RouterLink class="button secondary import-entry" :to="{query:{tab:'questions',book:'mistakes'}}">错题本</RouterLink>
-      <button class="button secondary" @click="importing=true">导入习题</button>
+      <RouterLink class="button secondary import-entry" :to="{query:{tab:'questions',book:favoritesOnly ? undefined : 'favorites'}}">
+        {{ favoritesOnly ? "返回课程题库" : "我的收藏" }}
+      </RouterLink>
+      <RouterLink class="button secondary" :to="{query:{tab:'questions',book:'mistakes'}}">错题本</RouterLink>
+      <button v-if="!favoritesOnly" class="button secondary" @click="importing=true">导入习题</button>
     </header>
     <QuestionImport v-if="importing" :course-id="courseId" @close="importing=false" @imported="imported" />
     <div class="bank-filters">
@@ -192,12 +208,12 @@ onBeforeUnmount(() => {
           <option v-for="f in list?.focuses" :key="f.id" :value="f.id">{{ f.label }}</option>
         </select>
       </div>
-      <RouterLink v-if="origin || material || focus" class="text-button" :to="{ query: { tab: 'questions' } }"
+      <RouterLink v-if="origin || material || focus" class="text-button" :to="{ query: { tab: 'questions', book: favoritesOnly ? 'favorites' : undefined } }"
         >清除筛选</RouterLink
       >
     </div>
-    <PracticeLauncher v-if="list" :course-id="courseId" :origin="origin" :material="material" :focus="focus"
-      :short-count="loading || error ? 0 : list.total - list.singleCount"
+    <PracticeLauncher v-if="list && (!favoritesOnly || list.singleCount || list.shortCount)" :favorites-only="favoritesOnly" :course-id="courseId" :origin="origin" :material="material" :focus="focus"
+      :short-count="loading || error ? 0 : list.shortCount"
       :single-count="loading || error ? 0 : list.singleCount" />
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="loading" class="state-panel" role="status">正在读取题库…</p>
@@ -206,19 +222,23 @@ onBeforeUnmount(() => {
     </p>
     <template v-else-if="list">
       <p v-if="!list.items.length" class="state-panel">
-        {{ origin || material || focus ? "没有符合筛选条件的习题。" : "这门课还没有习题。" }}
+        {{ origin || material || focus ? "没有符合筛选条件的习题。" : favoritesOnly ? "还没有收藏。在题库或练习中点击「收藏此题」即可加入。" : "这门课还没有习题。" }}
       </p>
       <ul v-else class="bank-list">
         <li v-for="item in list.items" :key="item.id">
-          <span class="question-meta">{{ kinds[item.kind] }} · {{ origins[item.origin] }}</span>
+          <div class="question-row-head">
+            <span class="question-meta">{{ kinds[item.kind] }} · {{ origins[item.origin] }}</span>
+            <QuestionFavorite :course-id="courseId" :question-id="item.id" :favorite="item.favorite" :deleted="item.deleted" @saved="favoriteSaved" />
+          </div>
+          <p v-if="item.deleted">{{item.stem}} <small class="muted">题目已删除，无法练习</small></p>
           <button
-            class="question-stem"
+            v-else class="question-stem"
             :aria-expanded="id === item.id"
             @click="router.push({ query: query({ qId: id === item.id ? undefined : item.id }) })"
           >
             {{ item.stem }}
           </button>
-          <div v-if="id === item.id" class="question-detail">
+          <div v-if="!item.deleted && id === item.id" class="question-detail">
             <p v-if="detailError" class="error" role="alert">
               {{ detailError }} <button class="text-button" @click="loadDetail">重试</button>
             </p>
@@ -318,6 +338,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
 }
+.question-row-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .import-entry { margin-inline-start: auto; }
 .question-bank h2 {
   margin: 0;

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PracticeSessions {
   public record Start(
-      QuestionBank.Origin origin, String material, String focus, int count, String mistakeScope) {}
+      QuestionBank.Origin origin, String material, String focus, int count, String mistakeScope, boolean favoritesOnly) {}
 
   public record Submission(String optionId, boolean skip) {}
 
@@ -47,6 +47,8 @@ public class PracticeSessions {
       String questionId,
       int version,
       String stem,
+      boolean favorite,
+      boolean deleted,
       List<QuestionBank.Option> options,
       String outcome,
       Written written,
@@ -67,7 +69,7 @@ public class PracticeSessions {
       String focus,
       int count,
       boolean finished,
-      String mistakeScope) {}
+      String mistakeScope, boolean favoritesOnly) {}
 
   private final JdbcTemplate db;
   private final NamedParameterJdbcTemplate named;
@@ -93,7 +95,7 @@ public class PracticeSessions {
     return db
         .query(
             """
-SELECT origin_filter,material_filter,focus_filter,requested_count,finished_at IS NOT NULL,kind,mistake_scope
+SELECT origin_filter,material_filter,focus_filter,requested_count,finished_at IS NOT NULL,kind,mistake_scope,favorites_only
 FROM practice_sessions WHERE course_id=? AND id=?
 """,
             (rs, n) ->
@@ -104,7 +106,7 @@ FROM practice_sessions WHERE course_id=? AND id=?
                     rs.getString(3),
                     rs.getInt(4),
                     rs.getBoolean(5),
-                    rs.getString(7)),
+                    rs.getString(7),rs.getBoolean(8)),
             course,
             id)
         .stream()
@@ -135,13 +137,14 @@ FROM practice_sessions WHERE course_id=? AND id=?
           || !h.material().equals(material)
           || !h.focus().equals(focus)
           || h.count() != input.count()
+          || h.favoritesOnly() != input.favoritesOnly()
           || !h.mistakeScope().equals(scope)) throw ApiException.conflict();
       return view(course, id, kind, h.finished());
     }
     db.update(
         "INSERT INTO"
-            + " practice_sessions(course_id,id,origin_filter,material_filter,focus_filter,requested_count,kind,mistake_scope)"
-            + " VALUES(?,?,?,?,?,?,?,?)",
+            + " practice_sessions(course_id,id,origin_filter,material_filter,focus_filter,requested_count,kind,mistake_scope,favorites_only)"
+            + " VALUES(?,?,?,?,?,?,?,?,?)",
         course,
         id,
         origin,
@@ -149,7 +152,7 @@ FROM practice_sessions WHERE course_id=? AND id=?
         focus,
         input.count(),
         kind.name(),
-        scope);
+        scope,input.favoritesOnly());
     int added =
         named.update(
             """
@@ -160,6 +163,8 @@ SELECT :course,:id,ROW_NUMBER() OVER (ORDER BY RAND()) AS pos,q.id,q.version FRO
                     ? ""
                     : " JOIN question_mistakes m ON m.question_id=q.id AND m.active ")
                 + QuestionBank.FILTER_SCOPE
+                + " AND NOT q.deleted"
+                + (input.favoritesOnly() ? " AND q.favorite" : "")
                 + (scope.isEmpty() || scope.equals("ALL") ? "" : " AND q.id=:mistake ")
                 + " AND q.kind=:kind ORDER BY pos LIMIT :count",
             Map.of(
@@ -228,6 +233,7 @@ WHERE s.course_id=? AND (? IS NULL OR s.kind=?) GROUP BY s.course_id,s.id ORDER 
   private static final String VERSION_JOIN =
       """
 FROM practice_items i JOIN question_versions v ON v.question_id=i.question_id AND v.version=i.version
+JOIN questions q ON q.id=i.question_id
 WHERE i.course_id=? AND i.practice_id=?
 """;
 
@@ -255,7 +261,7 @@ ORDER BY i.position_no,p.material_name,p.material_id,p.page_no
     var items =
         db.query(
             """
-SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.options_json,
+SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.options_json,q.favorite,q.deleted,
   i.answer_text,i.draft_version,i.self_rating,(v.answer <> '') AS has_reference,
   IF(i.selected_id IS NOT NULL OR i.outcome IN ('REVEALED','RATED'),v.answer,NULL) AS answer,
   IF(i.selected_id IS NOT NULL OR i.outcome IN ('REVEALED','RATED'),v.explanation,NULL) AS explanation
@@ -291,7 +297,7 @@ SELECT i.position_no,i.question_id,i.version,i.outcome,i.selected_id,v.stem,v.op
                   pos,
                   rs.getString("question_id"),
                   rs.getInt("version"),
-                  rs.getString("stem"),
+                  rs.getString("stem"),rs.getBoolean("favorite"),rs.getBoolean("deleted"),
                   choices,
                   rs.getString("outcome"),
                   written,

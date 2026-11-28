@@ -361,3 +361,15 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | PUT /api/courses/{course}/mistakes/{question}/dismissal | 传入列表上的 expectedCount。成功或重放返回 204；另一窗口已产生新的错题记录时返回 409。 |
 
 创建单选或简答练习时可传 mistakeScope。省略时沿用题库原有范围，ALL 表示从当前课程的有效错题抽取，题目 UUID 表示只重练该题。已移出、已删除或题型不匹配时不能新建对应练习。同一练习 ID 的重放仍返回原来固定的版本和题序。
+
+## Sprint 2 题目收藏（PB18）
+
+题库列表、题目详情的 item 和练习中的题目带有 favorite 与 deleted 两个布尔字段。收藏状态属于课程所有者；历史练习使用当时的题目版本，同时展示当前的收藏状态。
+
+| 请求 | 行为 |
+| --- | --- |
+| PUT /api/courses/{course}/questions/{id}/favorite | 带 CSRF，提交 `{"favorite":true}` 或 `{"favorite":false}`，返回保存后的状态。重复设置相同状态可安全重试。已删除的题允许取消收藏，再次加入返回 409。 |
+| GET /api/courses/{course}/questions?favoritesOnly=true | 可与来源、课件、复习重点及分页组合。total 包含已收藏后被删除的题，singleCount 和 shortCount 仅统计可练题目。 |
+| PUT /api/courses/{course}/{single-practices 或 short-practices}/{id} | 创建请求可带 `favoritesOnly:true`，从当前收藏中抽取仍可练习的题目。重放已创建的练习沿用原题序和版本；同一练习 ID 改变收藏范围返回 409。 |
+
+来源可用性沿用题目详情的 focusAvailable 和 pages[].available。题源删除后，题目仍在题库即可继续练习。

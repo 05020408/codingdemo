@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { ApiError, message, request } from "../api";
+import QuestionFavorite from "../components/QuestionFavorite.vue";
 import ShortAnswerEditor from "../components/ShortAnswerEditor.vue";
 import {
   practiceEndpoint,
@@ -26,7 +27,7 @@ const session = ref<Practice>(),
   error = ref(""),
   choice = ref("");
 const bankFilters = computed(() => ({
-  book: route.query.book === "mistakes" ? "mistakes" : undefined,
+  book: route.query.book === "mistakes" || route.query.book === "favorites" ? route.query.book : undefined,
   wrongPage: route.query.wrongPage,
   wrongId: route.query.wrongId,
   qOrigin: route.query.qOrigin,
@@ -53,6 +54,10 @@ const nextPending = computed(() =>
   session.value?.items.find((i) => i.outcome === "PENDING" || i.outcome === "REVEALED"),
 );
 const awaiting = computed(() => session.value?.items.filter((i) => i.outcome === "REVEALED").length ?? 0);
+function favoriteSaved(questionId: string, favorite: boolean) {
+  const target = session.value?.items.find(q => q.questionId === questionId);
+  if (target) target.favorite = favorite;
+}
 function ratedCount(rating: Rating) {
   return session.value?.items.filter((i) => i.written?.rating === rating).length ?? 0;
 }
@@ -173,7 +178,7 @@ onBeforeUnmount(() => {
     <RouterLink
       class="button secondary"
       :to="{ path: '/courses/' + course, query: { tab: 'questions', ...bankFilters } }"
-      >{{bankFilters.book ? "返回错题本" : "返回课程题库"}}</RouterLink
+      >{{bankFilters.book === "mistakes" ? "返回错题本" : bankFilters.book === "favorites" ? "返回我的收藏" : "返回课程题库"}}</RouterLink
     >
     <header>
       <h1>{{ summary ? "练习结果" : short ? "简答练习" : "单选练习" }}</h1>
@@ -236,6 +241,7 @@ onBeforeUnmount(() => {
       </section>
       <article v-else-if="item" class="practice-card">
         <p class="muted">第 {{ item.position }} / {{ session.items.length }} 题</p>
+        <QuestionFavorite :key="item.questionId" :course-id="course" :question-id="item.questionId" :favorite="item.favorite" :deleted="item.deleted" :disabled="busy" @pending="busy = $event" @saved="favoriteSaved" />
         <h2 id="practice-stem">{{ item.stem }}</h2>
         <ShortAnswerEditor
           v-if="item.written && item.outcome === 'PENDING' && !session.finished"

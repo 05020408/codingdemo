@@ -16,6 +16,8 @@ export interface PracticeItem {
   position: number;
   questionId: string;
   version: number;
+  favorite: boolean;
+  deleted: boolean;
   stem: string;
   options: QuestionBody["options"];
   outcome: keyof typeof outcomeLabels;

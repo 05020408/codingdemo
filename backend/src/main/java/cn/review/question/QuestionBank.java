@@ -39,7 +39,7 @@ public class QuestionBank {
 
   public record Edit(int expectedVersion, Body body) {}
 
-  public record Item(String id, Kind kind, Origin origin, String stem, int version) {}
+  public record Item(String id, Kind kind, Origin origin, String stem, int version, boolean favorite, boolean deleted) {}
 
   public record Filter(String id, String label) {}
 
@@ -47,6 +47,7 @@ public class QuestionBank {
       List<Item> items,
       long total,
       long singleCount,
+      long shortCount,
       int page,
       int size,
       List<Filter> materials,
@@ -227,7 +228,7 @@ WHERE l.focus_id=? AND l.slide_id=? AND l.decision<>'REJECTED'
         Kind.valueOf(rs.getString("kind")),
         Origin.valueOf(rs.getString("origin")),
         rs.getString("stem"),
-        rs.getInt("version"));
+        rs.getInt("version"), rs.getBoolean("favorite"), rs.getBoolean("deleted"));
   }
 
   @Transactional(readOnly = true)
@@ -237,6 +238,7 @@ WHERE l.focus_id=? AND l.slide_id=? AND l.decision<>'REJECTED'
       Origin origin,
       String material,
       String focus,
+      boolean favoritesOnly,
       int page,
       int size) {
     course(owner, course, false);
@@ -255,12 +257,15 @@ WHERE l.focus_id=? AND l.slide_id=? AND l.decision<>'REJECTED'
             size,
             "offset",
             (page - 1) * size);
-    String scope = FILTER_SCOPE;
-    var counts = named.queryForObject("SELECT COUNT(*),COUNT(CASE WHEN kind='SINGLE' THEN 1 END) FROM questions q " + scope,
-        params, (rs,n) -> new long[]{rs.getLong(1),rs.getLong(2)});
+    String scope = FILTER_SCOPE + (favoritesOnly ? " AND q.favorite" : " AND NOT q.deleted");
+    var counts = named.queryForObject("""
+        SELECT COUNT(*), COUNT(CASE WHEN NOT q.deleted AND q.kind='SINGLE' THEN 1 END),
+            COUNT(CASE WHEN NOT q.deleted AND q.kind='SHORT' THEN 1 END)
+        FROM questions q
+        """ + scope, params, (rs,n) -> new long[]{rs.getLong(1),rs.getLong(2),rs.getLong(3)});
     var items =
         named.query(
-            "SELECT q.id,q.kind,q.origin,v.stem,q.version"
+            "SELECT q.id,q.kind,q.origin,v.stem,q.version,q.favorite,q.deleted"
                 + CURRENT
                 + scope
                 + " ORDER BY q.updated_at DESC,q.id DESC LIMIT :limit OFFSET :offset",
@@ -283,11 +288,11 @@ WHERE q.course_id=? AND NOT q.deleted AND q.focus_id IS NOT NULL GROUP BY q.focu
 """,
             (rs, n) -> new Filter(rs.getString(1), rs.getString(2)),
             course);
-    return new Listing(items, counts[0], counts[1], page, size, materials, focuses);
+    return new Listing(items, counts[0], counts[1], counts[2], page, size, materials, focuses);
   }
 
   static final String FILTER_SCOPE = """
-      WHERE q.course_id=:course AND NOT q.deleted AND (:origin='' OR q.origin=:origin)
+      WHERE q.course_id=:course AND (:origin='' OR q.origin=:origin)
         AND (:focus='' OR q.focus_id=:focus)
         AND (:material='' OR EXISTS (SELECT 1 FROM question_pages p WHERE p.question_id=q.id AND p.material_id=:material))
       """;
@@ -346,6 +351,19 @@ WHERE q.course_id=? AND q.id=? AND NOT q.deleted ORDER BY p.material_name,p.mate
             id);
     if (rows.isEmpty()) throw ApiException.missing();
     return rows.get(0);
+  }
+
+  public record Favorite(Boolean favorite) {}
+
+  @Transactional
+  public Favorite favorite(String owner, String course, String id, Favorite input) {
+    course(owner, course, true);
+    if (input == null || input.favorite() == null) throw invalid("请指定收藏状态");
+    boolean deleted = db.query("SELECT deleted FROM questions WHERE course_id=? AND id=?",
+        (rs,n) -> rs.getBoolean(1),course,id).stream().findFirst().orElseThrow(ApiException::missing);
+    if (deleted && input.favorite()) throw new ApiException(409,"QUESTION_DELETED","原题已删除，无法加入收藏");
+    db.update("UPDATE questions SET favorite=? WHERE course_id=? AND id=?",input.favorite(),course,id);
+    return input;
   }
 
   @Transactional

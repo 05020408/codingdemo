@@ -4,6 +4,8 @@ export interface QuestionItem {
   id: string;
   kind: keyof typeof kinds;
   origin: keyof typeof origins;
+  favorite: boolean;
+  deleted: boolean;
   stem: string;
   version: number;
 }
@@ -27,6 +29,7 @@ export interface BankListing {
   items: QuestionItem[];
   total: number;
   singleCount: number;
+  shortCount: number;
   materials: { id: string; label: string }[];
   focuses: { id: string; label: string }[];
 }

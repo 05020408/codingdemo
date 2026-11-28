@@ -325,3 +325,9 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 question_mistakes 以题目 ID 为主键，题目所属课程确定学生归属。wrong_count 累计单选判错与简答自评“不会”“部分掌握”的次数，last_wrong_at 用于排序，active 控制是否列入错题本。判分或自评成功时在同一事务更新索引，重放已提交的回答不重复计数。手动移出只更新 active。以后再次需要复习时重新启用该题并累计次数。
 
 V15 从已有 practice_items 一次性汇总历史，练习题版本和成绩沿用原记录。practice_sessions.mistake_scope 记录创建范围以供重放核对，旧练习默认为空。题目软删除后保留索引与历史，清理课程并物理删除题目时索引随外键级联清除。
+
+### 题目收藏（PB18，V16）
+
+当前每门课程归属一个学生，每道题归属一门课程，questions.favorite 表示该生是否收藏该题。已有题目默认未收藏。显式设置此字段不修改题目版本、最后编辑时间、作答记录或 question_mistakes。来源、题目软删除和收藏状态分别处理。清理整门课程时，收藏随题目一并清除。
+
+practice_sessions.favorites_only 固定本次抽题范围，既有练习默认 false。收藏状态变化后，已经开始的练习继续使用 practice_items 中的题号与版本。

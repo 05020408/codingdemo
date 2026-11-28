@@ -40,7 +40,7 @@ const returnLocation = computed(() => returnToPractice.value ? {
   query: focusId.value
     ? { tab: "focus", focus: focusId.value, focusPage: route.query.focusPage, mastery: route.query.mastery, match: route.query.match }
     : returnToNotes.value ? { tab: "notes", notePage: route.query.notePage, noteQ: route.query.noteQ }
-    : route.query.from === "questions" ? { tab: "questions", qId: route.query.qId, qPage: route.query.qPage,
+    : route.query.from === "questions" ? { tab: "questions", book: route.query.book, qId: route.query.qId, qPage: route.query.qPage,
         qOrigin: route.query.qOrigin, qFocus: route.query.qFocus, qMaterial: route.query.qMaterial }
     : route.query.from === "history" ? { tab: "chat", chat: route.query.chat } : { tab: "materials" },
 }));
@@ -240,7 +240,7 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
     <template v-else-if="material">
       <header class="reader-heading">
         <div class="reader-title">
-          <RouterLink class="button secondary reader-back-button" :to="returnLocation" :title="courseName ? `返回课程：${courseName}` : undefined"><AppIcon name="previous" :size="17" />{{ returnToPractice ? (route.query.practiceKind === "SHORT" ? "返回简答练习" : "返回单选练习") : focusId ? "返回重点与定位结果" : returnToNotes ? "返回课程笔记" : route.query.from === 'questions' ? "返回课程题库" : route.query.from === 'history' ? "返回答疑记录" : "返回课程" }}</RouterLink>
+          <RouterLink class="button secondary reader-back-button" :to="returnLocation" :title="courseName ? `返回课程：${courseName}` : undefined"><AppIcon name="previous" :size="17" />{{ returnToPractice ? (route.query.practiceKind === "SHORT" ? "返回简答练习" : "返回单选练习") : focusId ? "返回重点与定位结果" : returnToNotes ? "返回课程笔记" : route.query.from === 'questions' ? (route.query.book === 'favorites' ? "返回我的收藏" : "返回课程题库") : route.query.from === 'history' ? "返回答疑记录" : "返回课程" }}</RouterLink>
           <div class="reader-title-line"><h1 :title="material.displayName">{{ material.displayName }}</h1><span class="reader-file-type">PPTX · {{ material.slideCount }} 页</span></div>
         </div>
         <div class="reader-view-actions">
