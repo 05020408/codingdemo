@@ -287,6 +287,12 @@ function keyboardResize(event: KeyboardEvent, edge: ResizeEdge) {
   resize(edge, panel.value.getBoundingClientRect(), edge === "left" ? -horizontal : horizontal, vertical);
 }
 
+function placeOnCanvas() {
+  if (location.value || !props.open || !panel.value || window.innerWidth <= 1100) return;
+  const canvas = document.querySelector(".reader-page .slide-viewport")?.getBoundingClientRect();
+  if (canvas) move(canvas.right - panel.value.offsetWidth - 14, canvas.top + 12);
+}
+
 function fitViewport() {
   resizePointer = null;
   if (location.value && props.open) move(location.value.x, location.value.y);
@@ -301,6 +307,7 @@ watch(needsProtection, value => {
 watch(() => props.open, async open => {
   if (open) {
     await nextTick();
+    placeOnCanvas();
     fitViewport();
     heading.value?.focus({ preventScroll: true });
   }
@@ -308,6 +315,7 @@ watch(() => props.open, async open => {
 onBeforeRouteLeave(to => to.path === "/login" || canLeave());
 onBeforeRouteUpdate((to, from) => to.path === from.path || canLeave());
 onMounted(() => {
+  placeOnCanvas();
   heading.value?.focus({ preventScroll: true });
   void load();
   window.addEventListener("resize", fitViewport);

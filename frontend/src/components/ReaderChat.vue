@@ -594,7 +594,7 @@ onBeforeUnmount(() => {
         placeholder="例如：这两个概念有什么区别？"
         @keydown.ctrl.enter.prevent="send"
       ></textarea>
-      <details class="chat-options-panel"><summary>提问设置<span>{{ image ? '文字 + 图片' : '本页文字' }}{{ attachSummary ? ' · 摘要' : '' }}{{ follow ? ' · 追问' : '' }}</span></summary>
+      <details class="chat-options-panel"><summary>提问设置<span>{{ image ? '文字 + 图片' : '本页文字' }}{{ attachSummary && summary?.current ? ' · 摘要 v' + summary.current.number : '' }}{{ follow ? ' · 追问' : '' }}</span></summary>
       <div class="chat-options">
         <label><input v-model="attachSummary" type="checkbox" :disabled="busy || uncertain || !summary?.current" />附带核心摘要<span v-if="summary?.current">v{{ summary.current.number }} · {{ summary.current.origin==='USER'?'人工编辑':'AI 整理' }}{{ summary.current.stale?' · 可能过期':'' }}</span><span v-else>{{ summaryError || '尚未生成摘要' }}</span></label>
         <div><RouterLink v-if="materialId" class="text-button" :to="{path:`/materials/${materialId}/summary`, query:{...$route.query, page: slide ? String(slide.pageNo) : $route.query.page}}">{{ summary?.current?'查看摘要':'生成摘要' }}</RouterLink><button type="button" class="text-button" :disabled="busy || uncertain" @click="loadSummary">刷新摘要版本</button></div>

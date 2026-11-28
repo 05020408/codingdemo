@@ -160,3 +160,36 @@
   .login-layout .login-story h1 { font-size: 26px; }
   .login-layout .login-story .book-stack { position: absolute; right: 0; bottom: 12px; margin: 0; transform: scale(.52); transform-origin: right bottom; }
 }
+
+/* The slide, page index and answer margin share one desktop toolbar. */
+@media (min-width: 1101px) {
+  .reading-workspace .reader-page {
+    --desk-chat-width: clamp(320px, 23vw, 430px);
+    --desk-index-width: clamp(76px, 6vw, 112px);
+    --reader-panel-space: 150px;
+    --reader-slide-height: max(220px, calc(100dvh - var(--reader-panel-space) - 148px));
+    max-width: 2240px; padding: 14px clamp(18px, 2vw, 44px) 20px;
+  }
+  .reading-workspace .reader-page.with-focus {
+    --reader-panel-space: 224px;
+    --reader-slide-height: max(220px, calc(100dvh - var(--reader-panel-space) - 148px));
+  }
+  .reading-workspace .reader-heading { align-items:center; gap:16px; padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line); }
+  .reader-heading .reader-title { display:flex; align-items:center; gap:14px; overflow:hidden; min-width:0; }
+  .reader-heading .reader-back-button { flex:none; }
+  .reader-heading .reader-title-line { margin:0; min-width:0; padding-left:14px; border-left:1px solid var(--line); }
+  .reader-page .reader-heading h1 { font:600 clamp(17px,1.15vw,23px)/1.4 var(--layout-title-font); }
+  .reader-heading .reader-view-actions { flex:none; }
+  .reading-workspace .reader-layout { gap:12px; align-items:start; }
+  .reading-workspace .reader-layout.has-outline { grid-template-columns:var(--desk-index-width) minmax(0,1fr); }
+  .reading-workspace .reader-layout.has-chat { grid-template-columns:minmax(0,1fr) var(--desk-chat-width); }
+  .reading-workspace .reader-layout.has-chat.has-outline { grid-template-columns:var(--desk-index-width) minmax(0,1fr) var(--desk-chat-width); }
+  .reading-workspace .directory-heading { flex-wrap:wrap; gap:3px; padding:8px 2px; }
+  .reading-workspace .reader-page .thumbnail-list { gap:8px; padding:2px 4px 6px 1px; }
+  .reading-workspace .reader-page .slide-viewport { padding:12px; }
+  .reading-workspace .reader-page .reader-chat { overflow:hidden; display:flex; flex-direction:column; }
+  .reading-workspace .reader-chat .chat-history { min-height:0; flex:1 1 0; overflow-y:auto; }
+  .reading-workspace .reader-chat .chat-composer { flex:0 1 auto; max-height:66%; overflow-y:auto; padding:10px 14px; }
+  .reading-workspace .reader-chat .chat-composer textarea { min-height:55px; height:66px; }
+  .reading-workspace .reader-chat :is(.chat-heading,.chat-session-bar) { flex-shrink:0; padding:8px 14px; }
+}

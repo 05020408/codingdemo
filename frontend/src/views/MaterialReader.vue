@@ -16,7 +16,7 @@ const loading = ref(true), error = ref(""), pageError = ref("");
 const imageError = ref(false), imageLoading = ref(true), imageRevision = ref(0);
 const imageRatio = ref(16 / 9);
 const saveError = ref(""), savedPage = ref<number | null>(null);
-const focusContext = ref(""), outlineOpen = ref(true), chatOpen = ref(true);
+const focusContext = ref(""), outlineOpen = ref(!window.matchMedia("(min-width: 1101px) and (max-width: 1399px)").matches), chatOpen = ref(true);
 const focused = ref(false);
 const readerPanel = ref(route.query.panel === "chat" ? "chat" : "read");
 const compactLayout = window.matchMedia("(max-width: 1100px)");
@@ -178,6 +178,7 @@ function toggleChat() {
 function toggleOutline() {
   if (focused.value) { focused.value = false; outlineOpen.value = true; }
   else outlineOpen.value = !outlineOpen.value;
+  if (outlineOpen.value) void nextTick(scrollThumbnail);
 }
 function sessionChanged(session: string) {
   if (!disposed && (route.query.chat || "") !== session)
@@ -278,7 +279,7 @@ onBeforeUnmount(() => { compactLayout.removeEventListener("change", syncLayout);
           <p v-if="pageError" class="error" role="alert">{{ pageError }}</p>
           <div ref="canvas" class="slide-viewport" :class="{ 'fit-page': zoom === 100 }" tabindex="0" aria-label="课件页面，可使用左右方向键翻页"><div class="slide-paper" :style="{ width: zoom === 100 ? 'min(100%, calc(var(--reader-slide-height) * var(--reader-slide-ratio)))' : zoom + '%', '--reader-slide-ratio': imageRatio }" :aria-busy="imageLoading"><div v-if="imageError" class="image-error" role="alert"><AppIcon name="file" :size="28" /><p>页面图片加载失败，请检查网络后重试。</p><button class="button secondary" @click="imageError = false; imageLoading = true; imageRevision++">重新加载图片</button></div><template v-else><p v-if="imageLoading" class="image-loading" role="status">正在加载第 {{ page }} 页…</p><img :key="`${page}-${imageRevision}`" :src="selected?.previewUrl ? selected.previewUrl + '?v=' + imageRevision : undefined" :alt="`${material.displayName}，原始第 ${page} 页`" @load="imageLoaded" @error="imageLoading = false; imageError = true" /></template></div></div>
           <div class="reader-page-track" :aria-label="`当前第 ${page} 页，共 ${material.slideCount} 页`" role="img"><span :style="{ width: (page / material.slideCount * 100) + '%' }"></span></div>
-          <div class="reading-status" role="status"><span class="original-page">原页 {{ String(page).padStart(3, '0') }}<span v-if="selected?.isHidden" class="stage-badge">隐藏页</span><span class="reader-key-hint">← → 翻页</span></span><span v-if="!saveError"><AppIcon v-if="savedPage === page" name="check" :size="14" />{{ savedPage === page ? "位置已保存" : savedPage === null ? "翻页后自动保存" : "正在保存位置…" }}</span></div>
+          <div class="reading-status" role="status"><span class="original-page">原页 {{ String(page).padStart(3, '0') }}<span v-if="selected?.isHidden" class="stage-badge">隐藏页</span><span class="reader-key-hint">← → 翻页</span></span><span v-if="!saveError"><AppIcon v-if="savedPage === page" name="check" :size="14" />{{ savedPage === page ? "位置已保存" : "正在保存位置…" }}</span></div>
           <p v-if="saveError" class="error" role="alert">{{ saveError }}<button class="text-button" @click="save(page)">重新保存</button></p>
           <details class="slide-text"><summary>本页文字</summary><pre>{{ selected?.text || "本页暂无可提取文字。图片、公式和图表请以课件页面为准。" }}</pre></details>
         </div>
