@@ -364,6 +364,58 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void wordImportRequiresConfirmationAndReplaysAtomically() throws Exception {
+    Client c=login(), other=login();
+    String course=course(c), root="/api/courses/"+course, base=root+"/question-imports/";
+    byte[] docx;
+    try (var word = new org.apache.poi.xwpf.usermodel.XWPFDocument(); var out=new java.io.ByteArrayOutputStream()) {
+      for(String t:List.of("第一章练习","1. 哪个协议提供可靠传输？","A. TCP  B. UDP","答案：A","解析：TCP 使用确认与重传。","2. 解释窗口。"))
+        word.createParagraph().createRun().setText(t);
+      word.write(out);docx=out.toByteArray();
+    }
+    var file=new MockMultipartFile("file","计网练习.docx","application/octet-stream",docx);
+    mvc.perform(as(other,multipart(base+"preview").file(file))).andExpect(status().isNotFound());
+    var view=data(mvc.perform(as(c,multipart(base+"preview").file(file))).andExpect(status().isOk()).andReturn());
+    var fragments=view.path("fragments");
+    assertThat(fragments.size()).isEqualTo(3);
+    assertThat(fragments.get(0).path("recognized").asBoolean()).isFalse();
+    assertThat(fragments.get(1).at("/body/answer").asText()).isEqualTo("A");
+    assertThat(fragments.get(1).at("/body/options").size()).isEqualTo(2);
+    assertThat(fragments.get(2).at("/body/answer").asText()).isEmpty();
+    mvc.perform(get(root+"/questions").session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    String endpoint=base+key()+"/confirm";
+    var body1=json.treeToValue(fragments.get(1).path("body"),QuestionBank.Body.class);
+    var one=Map.of("fragment",1,"kind","SINGLE","body",body1);
+    var two=Map.of("fragment",2,"kind","SHORT","body",new QuestionBank.Body("修正后的窗口题",List.of(),"",""));
+    var bad=Map.of("fragment",99,"kind","SHORT","body",body1);
+    var digest=view.path("digest").asText();
+    mvc.perform(as(c,multipart(endpoint).file(file).file(importPart(digest,List.of(one,bad))))).andExpect(status().isBadRequest());
+    mvc.perform(get(root+"/questions").session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(as(c,multipart(endpoint).file(file).file(importPart("changed",List.of(one,two))))).andExpect(status().isConflict());
+    var part=importPart(digest,List.of(one,two));
+    mvc.perform(as(other,multipart(endpoint).file(file).file(part))).andExpect(status().isNotFound());
+    for(int i=0;i<2;i++) mvc.perform(as(c,multipart(endpoint).file(file).file(part)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(2));
+    mvc.perform(as(c,multipart(endpoint).file(file).file(importPart(digest,List.of(one))))).andExpect(status().isConflict());
+    var listing=data(mvc.perform(get(root+"/questions").param("origin","UPLOAD").session(c.session()))
+        .andExpect(jsonPath("$.data.total").value(2)).andReturn());
+    for(JsonNode item:listing.path("items")) {
+      var d=data(mvc.perform(get(root+"/questions/"+item.path("id").asText()).session(c.session())).andReturn());
+      assertThat(d.path("fileName").asText()).isEqualTo("计网练习.docx");
+      if(item.path("kind").asText().equals("SHORT")) {
+        assertThat(d.at("/body/stem").asText()).isEqualTo("修正后的窗口题");
+        assertThat(d.at("/body/answer").asText()).isEmpty();
+        assertThat(d.path("filePosition").asText()).contains("第 6 段");
+      }
+    }
+  }
+
+  MockMultipartFile importPart(String digest,List<?> items) throws Exception {
+    return new MockMultipartFile("confirmation","confirmation.json","application/json",
+        json.writeValueAsBytes(Map.of("digest",digest,"items",items)));
+  }
+
+  @Test
   void courseBankSharesThreeSourcesAndPreservesQuestionVersions() throws Exception {
     previewSuccess();
     Client c = login(), other = login();

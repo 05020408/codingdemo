@@ -315,3 +315,7 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 沿用现有表。自动任务的 `async_jobs.dedup_key` 包含 MATERIAL_QUIZ、课件 ID、原件内容版本和方案版本 v1。手动补充批次有独立标识，通过请求幂等键及上次批次 ID 核对并发请求。阶段行保存当前 job_id 与最近一次有题入库的 published_revision。
 
 `questions.origin=MATERIAL`，题目版本使用统一题库，`question_pages` 存储课件名、原页号及稳定页标识。作答时来源能否打开取决于当时的预览状态。发布题目、完成任务和更新阶段在同一事务提交。调用记录区分 MATERIAL_QUIZ 与 MATERIAL_QUIZ_REPAIR。
+
+### 学生上传习题（PB13）
+
+预览阶段只返回原文与候选题。确认导入复用幂等回执与现有题库表，同一课程下以导入批次 UUID 和批内序号生成稳定的 source_key。所有勾选题在一次事务中写入 questions 和 question_versions，任一题校验失败则整批回滚。题源标记 UPLOAD，file_name 和 file_position 保存原件名和服务端核对的位置，无答案以空串保存。原件及未提交的预览无需单独的持久化表。

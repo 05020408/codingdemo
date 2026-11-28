@@ -340,3 +340,14 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 新上传的 PPTX 发布文字后自动开始首批出题。读取课程课件或单份课件时，`stages.QUESTION_GENERATION` 给出状态、最近的 jobId、错误及可空的 resultMessage。题目数量以入库结果为准。预览与出题分别报告可用状态。
 
 `POST /api/courses/{course}/materials/{material}/question-generation` 用于旧课件首次生成、失败重试和成功后补充生成。请求携带 CSRF、Idempotency-Key 和 `{"previousJobId":"上一次的 jobId"}`，旧课件首次生成时传 null。HTTP 202 返回 jobId。相同请求重放返回原批次；观察到的批次已改变时返回 409；模型未启用时手动请求返回 503。查询该课件自动题使用课程题库接口的 material 和 origin=MATERIAL 筛选。
+
+## Sprint 2 上传习题（PB13）
+
+课程题库接收含可提取文字的 PDF 和 DOCX。两次请求均使用当前登录会话及 CSRF，文件上限 20 MiB。提取和预览在本地 Java 后端完成。
+
+| 请求 | 输入及结果 |
+| --- | --- |
+| POST /api/courses/{course}/question-imports/preview | multipart 的 file。返回文件名、SHA-256、按原序排列的 fragments 和文件提示。每段含原文、PDF 页或 DOCX 段落／表格行位置、可编辑题体、默认勾选状态及识别提示。 |
+| POST /api/courses/{course}/question-imports/{batch}/confirm | multipart 的原文件 file 及 application/json 部件 confirmation。后者包含 digest 和有序 items，每项包含从 0 起算的 fragment、kind、body。batch 为一次预览在浏览器生成的 UUID。返回实际入库数 count。 |
+
+确认时重新提取原件并校验文件指纹，来源位置由服务端恢复。一批题与确认回执一起提交。相同批次与内容重放返回原回执，批次内容发生变化返回 409。文件、预览与未提交修改只在本次操作中使用，关闭预览可放弃。纯扫描文件返回 422，混合 PDF 提示无可提取文字的页。简答和单选均可保留空答案。

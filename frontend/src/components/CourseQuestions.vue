@@ -10,6 +10,7 @@ import {
   type QuestionDetail,
   type QuestionItem,
 } from "../questions";
+import QuestionImport from "./QuestionImport.vue";
 import QuestionEditor from "./QuestionEditor.vue";
 import PracticeLauncher from "./PracticeLauncher.vue";
 
@@ -39,6 +40,14 @@ const editor = ref<QuestionDetail>(),
   dialog = ref<HTMLDialogElement>(),
   deleting = ref(false),
   deleteError = ref("");
+const importing = ref(false);
+async function imported(count: number) {
+  importing.value = false;
+  notice.value = "已导入 " + count + " 道习题。";
+  await nextTick();
+  await router.replace({query:{tab:"questions",qOrigin:"UPLOAD"}});
+  await load();
+}
 let listRun = 0,
   detailRun = 0;
 function query(changes: Record<string, string | undefined>) {
@@ -153,7 +162,9 @@ onBeforeUnmount(() => {
     <header>
       <h2 id="bank-title">课程题库</h2>
       <span v-if="list && !loading && !error" class="muted">{{ list.total }} 道</span>
+      <button class="button secondary import-entry" @click="importing=true">导入习题</button>
     </header>
+    <QuestionImport v-if="importing" :course-id="courseId" @close="importing=false" @imported="imported" />
     <div class="bank-filters">
       <div>
         <label for="bank-origin">来源</label>
@@ -306,6 +317,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
 }
+.import-entry { margin-inline-start: auto; }
 .question-bank h2 {
   margin: 0;
 }
