@@ -85,7 +85,7 @@ public class QuestionBank {
     return new ApiException(400, "VALIDATION_FAILED", message);
   }
 
-  private Body validate(Kind kind, Origin origin, Body body) {
+  Body validate(Kind kind, Origin origin, Body body) {
     if (kind == null || body == null) throw invalid("缺少题型或题目正文");
     String stem = ApiException.text(body.stem(), "题干", 1, 8000);
     String explanation = ApiException.text(body.explanation(), "解析", 0, 8000);

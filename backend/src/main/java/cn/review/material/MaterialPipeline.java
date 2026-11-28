@@ -97,11 +97,11 @@ public class MaterialPipeline {
               "UPDATE job_attempts a JOIN async_jobs j ON j.id=a.job_id SET"
                   + " a.outcome='INTERRUPTED',a.finished_at=CURRENT_TIMESTAMP(3),a.error_code='WORKER_INTERRUPTED'"
                   + " WHERE a.outcome='RUNNING' AND j.status='RUNNING' AND j.type NOT IN"
-                  + " ('FOCUS_LOCATE','READER_CHAT') AND j.lease_until<CURRENT_TIMESTAMP(3)");
+                  + " ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ') AND j.lease_until<CURRENT_TIMESTAMP(3)");
           db.update(
               "UPDATE async_jobs SET"
                   + " status=IF(attempt_count<max_attempts,'QUEUED','FAILED'),lease_token=NULL,lease_until=NULL,error_code='WORKER_INTERRUPTED',error_message='处理被中断，等待恢复或重试',run_after=CURRENT_TIMESTAMP(3)"
-                  + " WHERE status='RUNNING' AND type NOT IN ('FOCUS_LOCATE','READER_CHAT') AND"
+                  + " WHERE status='RUNNING' AND type NOT IN ('FOCUS_LOCATE','READER_CHAT','FOCUS_QUIZ') AND"
                   + " lease_until<CURRENT_TIMESTAMP(3)");
           db.update(
               "UPDATE material_stages s JOIN async_jobs j ON j.id=s.job_id SET"

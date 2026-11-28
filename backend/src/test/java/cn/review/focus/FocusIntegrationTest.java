@@ -231,6 +231,7 @@ class FocusIntegrationTest {
   }
 
   @Test
+  @Timeout(180)
   void noMatchIsDifferentFromNotReadyAndLostIndexCanRebuild() throws Exception {
     var focus = create("火星量子河流");
     locate(focus);
@@ -247,8 +248,9 @@ class FocusIntegrationTest {
         .extracting("code")
         .isEqualTo("PROCESSING_NOT_READY");
     pipeline.ensureIndexes();
-    for (int n = 0; n < 150 && focuses.catalog.scope(owner, course).isEmpty(); n++)
-      pipeline.runOne();
+    while (focuses.catalog.scope(owner, course).isEmpty()) {
+      assertThat(pipeline.runOne()).as("the queued index rebuild should still be runnable").isTrue();
+    }
     assertThat(focuses.catalog.scope(owner, course)).hasSize(1);
   }
 

@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import cn.review.common.ApiException;
+import cn.review.chat.ReaderAiClient;
+import cn.review.question.FocusQuizService;
 import cn.review.material.*;
 import cn.review.question.QuestionBank;
 import com.fasterxml.jackson.databind.*;
@@ -39,6 +41,8 @@ class MaterialIntegrationTest {
   @Autowired MaterialPipeline pipeline;
   @Autowired MaterialStorage storage;
   @Autowired QuestionBank questionBank;
+  @Autowired FocusQuizService quizzes;
+  @MockitoBean ReaderAiClient quizAi;
   @MockitoBean PreviewConverter converter;
 
   record Client(MockHttpSession session, String header, String token) {}
@@ -421,6 +425,68 @@ class MaterialIntegrationTest {
         .andExpect(status().isAccepted());
     drain();
     assertThat(db.queryForObject("SELECT COUNT(*) FROM question_versions WHERE question_id=?",Integer.class,id)).isZero();
+  }
+
+  @Test
+  void focusQuizPublishesOnlyValidatedNewQuestionsAndReplaysBatch() throws Exception {
+    previewSuccess();
+    Client c=login(), stranger=login();
+    String course=course(c), root="/api/courses/"+course;
+    String material=upload(c,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
+    drain();
+    String slide=slides(c,material).get(0).path("id").asText();
+    String focus=data(mvc.perform(as(c,body(post(root+"/focuses"),Map.of("content","测试页标识")))
+        .header("Idempotency-Key",key())).andReturn()).path("id").asText();
+    String endpoint=root+"/focuses/"+focus+"/question-generation", key=key();
+    var input=Map.of("single",1,"shortCount",2,"contentRevision",1);
+    when(quizAi.available()).thenReturn(true);
+    when(quizAi.canRequest(anyString(),eq(1))).thenReturn(true);
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(status().isUnprocessableEntity());
+    mvc.perform(as(c,body(put("/api/focuses/"+focus+"/matches/"+slide),Map.of("decision","CONFIRMED","expectedFocusVersion",1))))
+        .andExpect(status().isOk());
+    mvc.perform(as(stranger,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(status().isNotFound());
+    var options=List.of(new QuestionBank.Option("A","甲"),new QuestionBank.Option("B","乙"),new QuestionBank.Option("C","丙"),new QuestionBank.Option("D","丁"));
+    var single=Map.of("kind","SINGLE","stem","选一个标识","options",options,"answer","A","explanation","见原文","slideId",slide,"quote","PAGE 1");
+    var written=Map.of("kind","SHORT","stem","说明页标识","options",List.of(),"answer","PAGE 1","explanation","见原文","slideId",slide,"quote","PAGE 1");
+    var fake=new HashMap<String,Object>(written); fake.put("slideId",key());
+    var badAnswer=new HashMap<String,Object>(single);badAnswer.put("answer","E");
+    var forgedQuote=new HashMap<String,Object>(written);forgedQuote.put("quote","原页没有这句话");
+    var response=json.writeValueAsString(Map.of("questions",List.of(single,written,written,fake,badAnswer,forgedQuote)));
+    when(quizAi.complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any())).thenAnswer(call->{
+      ReaderAiClient.Validator<?> validator=call.getArgument(7);
+      return validator.validate(response);
+    });
+    String job=data(mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(status().isAccepted()).andReturn()).path("jobId").asText();
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isConflict());
+    assertThat(quizzes.runOne()).isTrue();
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key)).andExpect(jsonPath("$.data.jobId").value(job));
+    mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.questionCount").value(2))
+        .andExpect(jsonPath("$.data.latest.added").value(2)).andExpect(jsonPath("$.data.latest.state").value("SUCCEEDED"));
+    mvc.perform(as(c,body(put(root+"/short-practices/"+key()),Map.of("count",1,"focus",focus)))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items[0].stem").value("说明页标识"));
+    mvc.perform(as(c,body(put(root+"/single-practices/"+key()),Map.of("count",1,"focus",focus)))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items[0].stem").value("选一个标识"));
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
+    quizzes.runOne();
+    mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.added").value(0))
+        .andExpect(jsonPath("$.data.questionCount").value(2));
+    // A truncated response is repaired at most once; no part of either response is published.
+    doThrow(new ApiException(502,"AI_OUTPUT_TRUNCATED","内容未完成")).when(quizAi)
+        .complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any());
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
+    quizzes.runOne();
+    verify(quizAi,times(1)).complete(anyString(),eq(course),anyString(),eq("FOCUS_QUIZ_REPAIR"),anyString(),any(),any(),any());
+    mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.state").value("FAILED")).andExpect(jsonPath("$.data.questionCount").value(2));
+    // Simulate the student excluding the source while the provider is answering.
+    doAnswer(call->{
+      db.update("UPDATE focus_slide_links SET decision='REJECTED' WHERE focus_id=? AND slide_id=?",focus,slide);
+      ReaderAiClient.Validator<?> validator=call.getArgument(7);
+      return validator.validate(response);
+    }).when(quizAi).complete(anyString(),eq(course),anyString(),anyString(),anyString(),any(),any(),any());
+    mvc.perform(as(c,body(post(endpoint),input)).header("Idempotency-Key",key())).andExpect(status().isAccepted());
+    quizzes.runOne();
+    mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.latest.state").value("FAILED"))
+        .andExpect(jsonPath("$.data.latest.message").value("重点或关联页已变化，请核对来源后重新生成")).andExpect(jsonPath("$.data.questionCount").value(2));
   }
 
   @Test

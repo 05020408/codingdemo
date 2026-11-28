@@ -209,3 +209,7 @@ PB10 新增从阅读侧栏将已完成的 AI 答疑追加到所在课件的 Mark
 2026 年 11 月 28 日，PB16 接入课程题库。学生可按来源、课件和重点筛选简答题，续写草稿，提交后对照该题版本的参考答案，再记录「不会」「部分掌握」或「已掌握」。无参考答案的上传题支持自行评价。练习记录可恢复草稿或待自评状态，主动结束保留未完成的回答。
 
 开发自测使用独立 MySQL 测试库。复现入口为 `MaterialIntegrationTest.shortPracticeResumesDraftAndSelfAssessmentWithPinnedReference` 和 `uploadedShortQuestionsKeepUnratedAndSkippedAnswersOnEarlyFinish`。覆盖旧版答案、多窗口草稿冲突、幂等提交和跨账号访问。93 项后端测试和前端生产构建通过。桌面浏览器验证草稿刷新、离开时补存、从练习记录恢复和 PPT 原页往返；手机宽度验证自评、无参考答案题和结果回看。原有单选浏览器回归通过。按 Sprint 2 的依赖顺序，下一张卡为 PB11 从复习重点生成题目。
+
+2026 年 11 月 28 日，PB11 完成开发自测。学生从重点详情主动选择生成组合，关联页的真实文字作为题源。可离开页面，返回后查看本批进度、实际新增数及少题说明，或进入该重点的题库开始练习。补充生成会检查已有题干。
+
+独立测试库使用自制的 TCP 握手单页课件和真实 deepseek-flash 验证。页面在生成中刷新，最终只有 1 个批次、1 次模型调用，入库 3 道单选与 2 道简答。浏览器验证来源原页和手机宽度的练习入口。接口回归见 `MaterialIntegrationTest.focusQuizPublishesOnlyValidatedNewQuestionsAndReplaysBatch`，覆盖请求重放、补充去重、来源变更与格式修正次数。下一张开发卡为 PB12 整份课件自动生成习题。

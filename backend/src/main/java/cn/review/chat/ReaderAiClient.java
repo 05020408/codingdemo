@@ -234,7 +234,7 @@ public class ReaderAiClient {
     } catch (ApiException e) {
       throw e;
     } catch (Exception e) {
-      throw new ApiException(502, "AI_INVALID_RESPONSE", "无法构造摘要请求");
+      throw new ApiException(502, "AI_INVALID_RESPONSE", "无法构造 AI 请求");
     }
   }
 
@@ -279,7 +279,7 @@ public class ReaderAiClient {
                 scene,
                 model,
                 List.of("SUMMARY_OUTLINE", "SUMMARY_TOPIC").contains(scene) ? "summary-v3"
-                    : scene.startsWith("SUMMARY_") ? "summary-v2" : "reader-v2",
+                    : scene.startsWith("SUMMARY_") ? "summary-v2" : scene.startsWith("FOCUS_QUIZ") ? "focus-quiz-v1" : "reader-v2",
                 fingerprint,
                 LocalDate.now(ZoneId.of("Asia/Shanghai")));
           });

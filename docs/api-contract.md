@@ -322,3 +322,15 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 未提交时，`written` 包含草稿、版本和有无参考答案的标志。已提交的无答案上传题返回空的 `feedback.reference`，仍接受自评。重复写入同一结果可以重试，陈旧草稿写入不同内容或变更已经保存的评价会返回 409。自动结束要求每道简答题都已自评或跳过。主动结束后，剩余题保持原状态并转为只读。
 
 `GET /api/courses/{course}/practices?page=1` 合并两种练习的历史，每条返回 `kind`。未提交和待自评的题不计入历史的已处理数。简答题的 `score.graded` 为 0，`score.percent` 为 null。结果页按各题的自评等级显示题数。
+
+## Sprint 2 从复习重点出题（PB11）
+
+重点详情使用 `/api/courses/{course}/focuses/{focus}/question-generation`，沿用课程归属、登录和 CSRF 校验。
+
+| 方法 | 请求与结果 |
+| --- | --- |
+| GET | 返回 `aiAvailable`、该重点题库现有的 `questionCount` 以及最近一批 `latest`。批次含 `jobId/state/requested/added/message`。首次访问时 latest 为 null。查询只读取状态。 |
+| POST | 带 `Idempotency-Key`，提交 `{contentRevision,single,shortCount}`，两种题型合计 1 至 5 道。成功返回 HTTP 202 和 jobId。相同请求重放返回同一批，另一个窗口并行发起新批次返回 409。 |
+| GET /api/jobs/{jobId} | 可以查询本人可访问重点的任务状态。练习入口沿用课程题库的 focus 筛选。 |
+
+没有有效文字页返回 422，重点版本过期返回 409。默认请求 3 道单选与 2 道简答，也可只出一种题。DeepSeek 只接收该重点及关联页面的文字，优先已确认页，每批最多取 12 页、每页最多 5000 字符；传入近期已有题干用于减少重复。每题需提供一个真实页面标识及该页的连续引文。返回内容为完整 JSON 时，逐题检查选项、答案、解析和来源，合格题在同一事务进入课程题库。返回空数组或有效题不足时，显示实际新增数。无效结构、整批校验失败或输出截断最多再请求一次；网络异常和额度错误由学生决定是否重试。

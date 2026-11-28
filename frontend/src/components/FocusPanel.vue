@@ -10,11 +10,13 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { message, request, type Material, type Page, type Slide } from "../api";
 import { focusNoteTargets, type FocusPageLink } from "../noteClips";
+import FocusQuiz from "./FocusQuiz.vue";
 import AppIcon from "./AppIcon.vue";
 interface Focus {
   id: string;
   courseId: string;
   content: string;
+  contentRevision: number;
   masteryStatus: string;
   matchStatus: string;
   version: number;
@@ -635,12 +637,14 @@ onBeforeUnmount(() => {
           <button type="button" class="button secondary" :disabled="!canAddNote" @click="chooseFocusNote">
             <AppIcon name="edit" :size="16" />加入课件笔记
           </button>
-          <RouterLink class="text-button" :to="{query:{tab:'questions',qFocus:selected.id}}">重点习题</RouterLink>
           <small v-if="editing !== selected.content" class="muted">请先保存或取消重点修改。</small>
           <small v-else-if="!resultLoading && !resultError && !noteTargets.length" class="muted">{{
             confirmedCount ? "课件预览就绪后可加入笔记。" : "请先确认相关页面，或手动关联课件页。"
           }}</small>
         </div>
+        <FocusQuiz :key="selected.id" :course-id="courseId" :focus-id="selected.id" :revision="selected.contentRevision"
+          :editing="editing !== selected.content" :loading-sources="busy || resultLoading"
+          :has-pages="!resultError && links.some(l => l.decision !== 'REJECTED' && !l.needsReview && l.previewAvailable)" />
         <p v-if="selected.errorMessage" class="error" role="alert">
           {{ selected.errorMessage }}
         </p>

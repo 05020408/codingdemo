@@ -61,7 +61,7 @@ public class JobService {
                 + " material_summary_versions sv ON sv.id=sp.version_id LEFT JOIN materials sm ON"
                 + " sm.id=sv.material_id WHERE j.id=? AND j.owner_id=? AND (j.type='COURSE_PURGE'"
                 + " OR (c.status='ACTIVE' AND (m.status='ACTIVE' OR j.type='MATERIAL_PURGE' OR"
-                + " (j.type='FOCUS_LOCATE' AND f.deleted_at IS NULL AND f.id IS NOT NULL) OR"
+                + " (j.type IN ('FOCUS_LOCATE','FOCUS_QUIZ') AND f.deleted_at IS NULL AND f.id IS NOT NULL) OR"
                 + " (j.type='MATERIAL_SUMMARY' AND sm.status='ACTIVE'))))",
             (rs, n) ->
                 new JobView(

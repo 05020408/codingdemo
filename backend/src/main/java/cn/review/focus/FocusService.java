@@ -269,7 +269,7 @@ public class FocusService {
   void cancel(String id) {
     db.update(
         "UPDATE async_jobs SET status='CANCELLED',finished_at=CURRENT_TIMESTAMP(3),lease_until=NULL"
-            + " WHERE target_id=? AND type='FOCUS_LOCATE' AND status IN ('QUEUED','RUNNING')",
+            + " WHERE target_id=? AND type IN ('FOCUS_LOCATE','FOCUS_QUIZ') AND status IN ('QUEUED','RUNNING')",
         id);
     db.update(
         "UPDATE job_attempts a JOIN async_jobs j ON j.id=a.job_id SET"

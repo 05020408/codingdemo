@@ -303,3 +303,9 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 `practice_sessions.kind` 区分 SINGLE 和 SHORT，迁移后已有记录默认为 SINGLE。简答作答沿用练习题序和原题版本外键。`practice_items.answer_text` 保存学生输入，提交后冻结。`draft_version` 和 `draft_saved_at` 用于草稿并发校验和保存记录，`submitted_at` 记录提交或跳过时间。
 
 查看答案后状态为 REVEALED，完成自评后为 RATED。`self_rating` 和 `rated_at` 仅在 RATED 状态有值。所有写操作持有课程锁，并在同一事务内检查练习状态、更新题目及判断是否结束。提前结束保留草稿与待评回答，随课程清理一并删除。
+
+### 复习重点出题（PB11）
+
+沿用 `async_jobs`，任务类型为 FOCUS_QUIZ，target_id 指向重点。输入快照记录所选题量以及重点版本和有效课件页内容的摘要指纹。结果记录实际入库数和少题说明。每批创建一条任务尝试，模型调用在 `ai_calls` 中分别记录首次请求和可选的格式修正请求。
+
+题目继续使用 FOCUS 来源、稳定的批次与题序标识、固定版本和原页引用。发布时持课程锁，重新核对重点及页面指纹，检查重复题干，再与任务完成状态一起提交。失效、取消或超时的任务不能发布迟到结果。
