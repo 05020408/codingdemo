@@ -35,9 +35,9 @@ const selected = computed(() => slides.value.find(s => s.pageNo === page.value))
 const returnToNotes = computed(() => route.query.from === "notes" && !focusId.value);
 const returnToPractice = computed(() => route.query.from === "practice" && typeof route.query.practice === "string");
 const summaryReturn = computed(() => {
-  const {summaryVersion,check,...query} = route.query;
+  const {summaryVersion,summaryReaderPage,check,...query} = route.query;
   if (typeof summaryVersion !== "string") return null;
-  return {path: `/materials/${id}/summary`, query:{...query,summaryVersion}, hash:typeof check === "string" && /^\d+$/.test(check) ? "#check-"+check : ""};
+  return {path: `/materials/${id}/summary`, query:{...query,version:summaryVersion,page:summaryReaderPage}, hash:typeof check === "string" && /^\d+$/.test(check) ? "#check-"+check : ""};
 });
 const returnLocation = computed(() => summaryReturn.value ?? (returnToPractice.value ? {
   path: `/courses/${material.value?.courseId}/${route.query.practiceKind === "SHORT" ? "short-practices" : "practices"}/${encodeURIComponent(String(route.query.practice))}`,
@@ -250,7 +250,7 @@ onBeforeUnmount(() => { compactLayout.removeEventListener("change", syncLayout);
           <div class="reader-title-line"><h1 :title="material.displayName">{{ material.displayName }}</h1><span class="reader-file-type">PPTX · {{ material.slideCount }} 页</span></div>
         </div>
         <div class="reader-view-actions">
-          <RouterLink class="button secondary" :to="{ path: `/materials/${id}/summary`, query: { ...route.query, page: String(page) } }"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
+          <RouterLink class="button secondary" :to="summaryReturn ?? { path: `/materials/${id}/summary`, query: { ...route.query, page: String(page) } }"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
           <button class="button secondary reader-directory-toggle" :aria-expanded="outlineOpen && !focused" aria-controls="page-directory" @click="toggleOutline"><AppIcon name="outline" :size="18" />目录</button>
           <button class="button" :class="chatVisible ? 'primary' : 'secondary'" :aria-expanded="chatVisible" aria-controls="reader-answer-panel" @click="toggleChat"><AppIcon name="chat" :size="18" />AI 答疑</button>
           <button ref="noteToggle" type="button" class="button secondary" :aria-expanded="noteOpen" aria-controls="material-note-window" @click="toggleNote"><AppIcon name="edit" :size="17" />{{ noteOpen ? "收起笔记" : "记笔记" }}</button>

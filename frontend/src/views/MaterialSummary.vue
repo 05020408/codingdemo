@@ -45,6 +45,8 @@ function sourceLink(path: string, index?: number) {
   if (!version.value || !path.startsWith('/materials/' + id.value + '/read?')) return path;
   const query = new URLSearchParams();
   for (const [key,value] of Object.entries(route.query)) if (typeof value === "string") query.set(key,value);
+  query.delete("version");
+  if (typeof route.query.page === "string") query.set("summaryReaderPage",route.query.page);
   query.set("page",new URLSearchParams(path.split("?")[1]).get("page") || "1");
   query.set("summaryVersion",version.value.id);
   if (index !== undefined) query.set("check",String(index)); else query.delete("check");
@@ -59,6 +61,10 @@ async function addFocus(index: number) {
     if (version.value?.id === v.id && entries.value[index]) entries.value[index]!.focusId = result.id;
   } catch(e) { checklistError.value = message(e); } finally { adding.value = null; }
 }
+const readLocation = computed(() => {
+  const {version: _version, ...query} = route.query;
+  return {path: `/materials/${id.value}/read`, query};
+});
 const active = computed(() =>
   state.value?.versions.find((v) => ["QUEUED", "RUNNING"].includes(v.status)),
 );
@@ -113,7 +119,7 @@ async function load() {
         chosen.value === oldCurrent &&
         data.current?.id !== oldCurrent)
     )
-      chosen.value = data.versions.find(v => v.id === route.query.summaryVersion)?.id ?? data.current?.id ?? data.versions[0]?.id ?? "";
+      chosen.value = data.versions.find(v => v.id === route.query.version)?.id ?? data.current?.id ?? data.versions[0]?.id ?? "";
   } catch (cause) {
     if (!disposed && token === epoch) error.value = message(cause);
   } finally {
@@ -233,7 +239,7 @@ onBeforeUnmount(() => {
           <p class="summary-eyebrow">课件核心摘要</p>
           <h1>{{ state.materialName }}</h1>
         </div>
-        <RouterLink class="button secondary" :to="{ path: `/materials/${id}/read`, query: route.query }"
+        <RouterLink class="button secondary" :to="readLocation"
           >阅读课件 →</RouterLink
         >
       </header>

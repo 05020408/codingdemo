@@ -290,7 +290,11 @@ function keyboardResize(event: KeyboardEvent, edge: ResizeEdge) {
 function placeOnCanvas() {
   if (location.value || !props.open || !panel.value || window.innerWidth <= 1100) return;
   const canvas = document.querySelector(".reader-page .slide-viewport")?.getBoundingClientRect();
-  if (canvas) move(canvas.right - panel.value.offsetWidth - 14, canvas.top + 12);
+  if (!canvas) return;
+  const top = Math.max(edgeGap, Math.min(canvas.top + 12, window.innerHeight - 260 - edgeGap));
+  const width = panel.value.offsetWidth;
+  size.value = {width, height: Math.min(panel.value.offsetHeight, window.innerHeight - top - edgeGap)};
+  location.value = {x:Math.max(edgeGap, canvas.right - width - 14), y:top};
 }
 
 function fitViewport() {

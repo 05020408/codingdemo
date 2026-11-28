@@ -158,7 +158,7 @@ class SummaryIntegrationTest {
               result = new SummaryContent.Document("敏捷开发核心内容", "协作与反馈形成完整思路。",
                   List.of(new SummaryContent.Section("主题1", "阐明协作", List.of(source)),
                       new SummaryContent.Section("主题2", "解释反馈", List.of(source))),
-                  List.of("理解协作与反馈"), "仅依据提供文字");
+                  List.of("理解协作与反馈"), "仅依据提供文字", Map.of("理解协作与反馈", List.of(source)));
             } else if ("TOPIC".equals(input.path("stage").asText())) {
               result = new SummaryContent.Section(input.path("topic").path("heading").asText(),
                   "依据材料撰写的完整主题正文。", List.of(invalid.get() ? "fabricated" : input.path("topic").path("slideIds").path(0).asText()));
@@ -410,6 +410,8 @@ class SummaryIntegrationTest {
     assertThat(v.remainingRequests()).isZero();
     assertThat(v.markdown()).contains("## 主题1", "## 主题2", "完整主题正文", "复习清单");
     assertThat(v.markdown().indexOf("## 主题1")).isLessThan(v.markdown().indexOf("## 主题2"));
+    assertThat(db.queryForObject("SELECT checklist_sources FROM material_summary_versions WHERE id=?", String.class, v.id()))
+        .contains("理解协作与反馈", first);
     assertThat(db.queryForObject("SELECT COUNT(*) FROM ai_calls WHERE owner_id=? AND scene='SUMMARY_FINAL'", Integer.class, owner)).isZero();
     assertThat(inputs.stream().filter(n -> "TOPIC".equals(n.path("stage").asText())).count()).isEqualTo(2);
   }

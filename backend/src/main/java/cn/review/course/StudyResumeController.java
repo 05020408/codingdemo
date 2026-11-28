@@ -61,6 +61,6 @@ public class StudyResumeController {
         GROUP BY c.id,s.course_id,s.id ORDER BY worked DESC,activity DESC,s.id LIMIT 1
         """,(rs,n)->new Practice(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
             rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8),rs.getInt(9),rs.getInt(10),
-            (Integer)rs.getObject(11),rs.getTimestamp(12).toInstant(),rs.getBoolean(13)),owner,course,course,finished));
+            rs.getObject(11,Integer.class),rs.getTimestamp(12).toInstant(),rs.getBoolean(13)),owner,course,course,finished));
   }
 }
