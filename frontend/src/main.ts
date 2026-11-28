@@ -31,6 +31,7 @@ const router = createRouter({
     { path: "/login", component: Login },
     { path: "/", component: Courses },
     { path: "/courses/:id", component: CourseDetail },
+    { path: "/courses/:id/practices/:practice", component: () => import("./views/SinglePractice.vue") },
     { path: "/materials/:id/read", component: MaterialReader },
     { path: "/materials/:id/summary", component: MaterialSummary },
     { path: "/:pathMatch(.*)*", redirect: "/" },

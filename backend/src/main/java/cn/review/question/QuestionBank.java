@@ -46,6 +46,7 @@ public class QuestionBank {
   public record Listing(
       List<Item> items,
       long total,
+      long singleCount,
       int page,
       int size,
       List<Filter> materials,
@@ -75,7 +76,7 @@ public class QuestionBank {
     this.json = json;
   }
 
-  private void course(String owner, String course, boolean lock) {
+  void course(String owner, String course, boolean lock) {
     var row = lock ? courses.lock(course, owner) : courses.byOwner(course, owner);
     if (row == null || !"ACTIVE".equals(row.status())) throw ApiException.missing();
   }
@@ -253,14 +254,9 @@ WHERE l.focus_id=? AND l.slide_id=? AND l.decision<>'REJECTED'
             size,
             "offset",
             (page - 1) * size);
-    String scope =
-        """
-WHERE q.course_id=:course AND NOT q.deleted AND (:origin='' OR q.origin=:origin)
-  AND (:focus='' OR q.focus_id=:focus)
-  AND (:material='' OR EXISTS (SELECT 1 FROM question_pages p WHERE p.question_id=q.id AND p.material_id=:material))
-""";
-    long total =
-        named.queryForObject("SELECT COUNT(*) FROM questions q " + scope, params, Long.class);
+    String scope = FILTER_SCOPE;
+    var counts = named.queryForObject("SELECT COUNT(*),COUNT(CASE WHEN kind='SINGLE' THEN 1 END) FROM questions q " + scope,
+        params, (rs,n) -> new long[]{rs.getLong(1),rs.getLong(2)});
     var items =
         named.query(
             "SELECT q.id,q.kind,q.origin,v.stem,q.version"
@@ -286,8 +282,14 @@ WHERE q.course_id=? AND NOT q.deleted AND q.focus_id IS NOT NULL GROUP BY q.focu
 """,
             (rs, n) -> new Filter(rs.getString(1), rs.getString(2)),
             course);
-    return new Listing(items, total, page, size, materials, focuses);
+    return new Listing(items, counts[0], counts[1], page, size, materials, focuses);
   }
+
+  static final String FILTER_SCOPE = """
+      WHERE q.course_id=:course AND NOT q.deleted AND (:origin='' OR q.origin=:origin)
+        AND (:focus='' OR q.focus_id=:focus)
+        AND (:material='' OR EXISTS (SELECT 1 FROM question_pages p WHERE p.question_id=q.id AND p.material_id=:material))
+      """;
 
   @Transactional(readOnly = true)
   public Detail get(String owner, String course, String id) {

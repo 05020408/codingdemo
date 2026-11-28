@@ -464,6 +464,7 @@ public class MaterialPipeline {
           if (claim.type().equals("COURSE_PURGE")) {
             db.update("DELETE FROM notes WHERE course_id=?", claim.course());
             db.update("DELETE FROM material_notes WHERE course_id=?", claim.course());
+            db.update("DELETE FROM practice_sessions WHERE course_id=?", claim.course());
             db.update("DELETE FROM questions WHERE course_id=?", claim.course());
             db.update(
                 "DELETE t FROM chat_turns t JOIN chat_sessions s ON s.id=t.session_id WHERE"

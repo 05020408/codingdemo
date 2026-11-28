@@ -26,6 +26,7 @@ export interface QuestionDetail {
 export interface BankListing {
   items: QuestionItem[];
   total: number;
+  singleCount: number;
   materials: { id: string; label: string }[];
   focuses: { id: string; label: string }[];
 }

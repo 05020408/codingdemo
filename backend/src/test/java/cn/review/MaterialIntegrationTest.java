@@ -424,6 +424,81 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void singlePracticePinsVersionsHidesAnswersAndGradesReplaysOnce() throws Exception {
+    previewSuccess();
+    Client c=login(), other=login();
+    String course=course(c), owner=db.queryForObject("SELECT owner_id FROM courses WHERE id=?",String.class,course);
+    String material=upload(c,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
+    drain();
+    String slide=slides(c,material).get(1).path("id").asText();
+    var options=List.of(new QuestionBank.Option("opt-x","SYN"),new QuestionBank.Option("opt-y","ACK"));
+    var original=new QuestionBank.Body("TCP 首次握手使用哪个标志？",options,"opt-x","第一步发送 SYN。");
+    var source=new QuestionBank.Source(QuestionBank.Origin.MATERIAL,key(),null,List.of(slide),null,null);
+    String q=questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,original,source);
+    var upload=new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"练习.pdf","第 1 题");
+    questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,new QuestionBank.Body("无答案",options,"",""),upload);
+    questionBank.publish(owner,course,QuestionBank.Kind.SHORT,new QuestionBank.Body("简答",List.of(),"",""),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"练习.pdf","第 2 题"));
+    String base="/api/courses/"+course+"/single-practices",url=base+"/"+key(),item=url+"/items/1";
+    var start=Map.of("count",10,"origin","MATERIAL","material",material);
+    var first=data(mvc.perform(as(c,body(put(url),start))).andExpect(status().isOk()).andReturn());
+    assertThat(first.path("items").size()).isEqualTo(1);
+    assertThat(first.at("/items/0").has("feedback")).isFalse();
+    assertThat(first.toString()).doesNotContain("第一步发送 SYN。","correctId","explanation","selectedId");
+    mvc.perform(as(c,body(put(url),start))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items[0].options[0].id").value(first.at("/items/0/options/0/id").asText()));
+    mvc.perform(as(c,body(put(url),Map.of("count",1)))).andExpect(status().isConflict());
+    mvc.perform(get(url).session(other.session())).andExpect(status().isNotFound());
+    mvc.perform(as(other,body(put(item),Map.of("optionId","opt-y")))).andExpect(status().isNotFound());
+    mvc.perform(as(c,body(put(item),Map.of("optionId","not-an-option")))).andExpect(status().isBadRequest());
+    questionBank.edit(owner,course,q,new QuestionBank.Edit(1,new QuestionBank.Body("更改后的题干",options,"opt-y","新解析")));
+    questionBank.delete(owner,course,q,2);
+    for(int i=0;i<2;i++) {
+      mvc.perform(as(c,body(put(item),Map.of("optionId","opt-y")))).andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.finished").value(true)).andExpect(jsonPath("$.data.score.graded").value(1))
+          .andExpect(jsonPath("$.data.score.percent").value(0)).andExpect(jsonPath("$.data.items[0].version").value(1))
+          .andExpect(jsonPath("$.data.items[0].stem").value(original.stem())).andExpect(jsonPath("$.data.items[0].outcome").value("INCORRECT"))
+          .andExpect(jsonPath("$.data.items[0].feedback.correctId").value("opt-x"))
+          .andExpect(jsonPath("$.data.items[0].feedback.explanation").value(original.explanation()))
+          .andExpect(jsonPath("$.data.items[0].feedback.pages[0].pageNo").value(2));
+    }
+    mvc.perform(as(c,body(put(item),Map.of("optionId","opt-x")))).andExpect(status().isConflict());
+    mvc.perform(as(c,body(put(base+"/"+key()),start))).andExpect(status().isUnprocessableEntity());
+    mvc.perform(get(base).session(c.session())).andExpect(jsonPath("$.data.length()").value(1));
+    String unknown=base+"/"+key();
+    mvc.perform(as(c,body(put(unknown),Map.of("count",10)))).andExpect(jsonPath("$.data.items.length()").value(1));
+    mvc.perform(as(c,body(put(unknown+"/items/1"),Map.of("optionId","opt-y")))).andExpect(jsonPath("$.data.score.ungraded").value(1))
+        .andExpect(jsonPath("$.data.score.graded").value(0)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(as(c,delete("/api/courses/"+course).param("expectedVersion","1").header("Idempotency-Key",key()))).andExpect(status().isAccepted());
+    drain();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM practice_items WHERE course_id=?",Integer.class,course)).isZero();
+  }
+
+  @Test
+  void concurrentPracticeSubmissionsSkippingAndEarlyFinishKeepTheDenominator() throws Exception {
+    Client c=login();
+    String course=course(c),owner=db.queryForObject("SELECT owner_id FROM courses WHERE id=?",String.class,course);
+    var options=List.of(new QuestionBank.Option("b","第二项"),new QuestionBank.Option("a","第一项"));
+    for(int i=1;i<=3;i++) questionBank.publish(owner,course,QuestionBank.Kind.SINGLE,new QuestionBank.Body("单选 "+i,options,"a","解析"),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"练习.docx","第 "+i+" 题"));
+    String url="/api/courses/"+course+"/single-practices/"+key();
+    mvc.perform(as(c,body(put(url),Map.of("count",3)))).andExpect(status().isOk());
+    var pool=Executors.newFixedThreadPool(2);
+    try {
+      Callable<Integer> submit=()->mvc.perform(as(c,body(put(url+"/items/1"),Map.of("optionId","a"))))
+          .andReturn().getResponse().getStatus();
+      for(var reply:pool.invokeAll(List.of(submit,submit))) assertThat(reply.get()).isEqualTo(200);
+    } finally { pool.shutdownNow(); }
+    mvc.perform(as(c,body(put(url+"/items/2"),Map.of("skip",true)))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items[1].feedback").doesNotExist());
+    mvc.perform(as(c,put(url+"/finish"))).andExpect(jsonPath("$.data.score.percent").value(100))
+        .andExpect(jsonPath("$.data.score.correct").value(1)).andExpect(jsonPath("$.data.score.graded").value(1))
+        .andExpect(jsonPath("$.data.score.skipped").value(1)).andExpect(jsonPath("$.data.score.pending").value(1))
+        .andExpect(jsonPath("$.data.items[2].feedback").doesNotExist());
+    mvc.perform(as(c,body(put(url+"/items/3"),Map.of("optionId","b")))).andExpect(status().isConflict());
+  }
+
+  @Test
   void firstSaveCreatesExactlyOneDocumentPerPpt() throws Exception {
     Client c = login();
     String course = course(c);

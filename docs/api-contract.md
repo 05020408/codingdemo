@@ -292,4 +292,18 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | `PUT /api/courses/{course}/questions/{id}` | 提交 `{expectedVersion,body:{stem,options,answer,explanation}}`。选项为 `{id,text}`，单选答案引用选项 ID。上传题可保留空答案。改动创建新版本，相同内容重试返回当前版本，不同内容版本过期返回 409。 |
 | `DELETE /api/courses/{course}/questions/{id}?expectedVersion=N` | 从当前题库移除并保留历史版本。重复删除返回 204，删除前题目有更新则返回 409。 |
 
-写操作使用现有 CSRF 保护，课程授权与课件列表一致。后续出题和确认导入通过后端 `QuestionBank.publish` 写入。同一课程、来源和生产方单题标识重复投递时沿用原题 ID。后续练习页需要独立的作答接口，提交前只下发题干与选项。
+写操作使用现有 CSRF 保护，课程授权与课件列表一致。后续出题和确认导入通过后端 `QuestionBank.publish` 写入。同一课程、来源和生产方单题标识重复投递时沿用原题 ID。题库列表的 `singleCount` 表示当前筛选范围中可供单选练习使用的题数。
+
+## Sprint 2 单选练习
+
+以下路径以 `/api/courses/{course}/single-practices` 为前缀，沿用课程归属校验和写请求 CSRF 保护。
+
+| 方法与路径 | 行为 |
+| --- | --- |
+| `PUT /{id}` | 客户端生成 UUID，提交 `{origin,material,focus,count}`。从筛选范围随机抽取最多 count 道单选题并固定版本。每次 1 至 100 道，无题返回 422。同一 ID 和参数可安全重试。 |
+| `GET /{id}` | 返回题序、版本、题干、顺序固定的乱序选项和统计。未作答或跳过的题目没有 feedback。 |
+| `PUT /{id}/items/{position}` | 序号从 1 起，提交 `{optionId}` 或 `{skip:true}`。服务端按固定版本判分。相同选择重试返回已有结果，已处理题改选返回 409。 |
+| `PUT /{id}/finish` | 提前结束并保留未作答状态。全部题目处理完毕时自动结束。 |
+| `GET ?page=1` | 每页返回 10 条练习记录，包含时间、总题数、已处理数和结束状态。可凭练习 ID 继续作答或查看结果。 |
+
+有标准答案的已提交题计入 graded，正确率为 correct / graded 四舍五入至整数百分比。零分母返回 null。无标准答案的提交记录为 UNGRADED，跳过为 SKIPPED，提前结束时未作答的题保留 PENDING。
