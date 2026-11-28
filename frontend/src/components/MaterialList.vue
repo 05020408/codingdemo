@@ -378,14 +378,13 @@ onBeforeUnmount(() => {
           <button v-else-if="item.stages.TEXT?.available && ['SUCCEEDED','NOT_APPLICABLE'].includes(item.stages.QUESTION_GENERATION?.status)"
             class="text-button" :disabled="!!retrying" @click="retry(item,'QUESTION_GENERATION')">{{
               item.stages.QUESTION_GENERATION.status === 'SUCCEEDED' ? '补充生成' : '生成课件习题' }}</button>
-          <a
-            v-if="item.capabilities.canDownload"
-            class="text-button"
-            :href="item.originalDownloadUrl + '?disposition=attachment'"
-            >下载原件</a
-          ><button class="text-button delete-link" :aria-label="`删除课件：${item.displayName}`" @click="askDelete(item)">
-            删除课件
-          </button>
+          <details class="material-more">
+            <summary>更多<span class="sr-only">课件操作：{{ item.displayName }}</span></summary>
+            <div class="material-more-items">
+              <a v-if="item.capabilities.canDownload" class="text-button" :href="item.originalDownloadUrl + '?disposition=attachment'">下载原件</a>
+              <button class="text-button delete-link" :aria-label="`删除课件：${item.displayName}`" @click="askDelete(item)">删除课件</button>
+            </div>
+          </details>
           </div>
         </div>
       </article>

@@ -103,13 +103,13 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <div class="practice-launcher">
-    <form @submit.prevent="start">
-      <label for="practice-kind">题型</label>
+    <form v-if="shortCount || singleCount" @submit.prevent="start">
+      <div class="practice-field"><label for="practice-kind">题型</label>
       <select id="practice-kind" v-model="kind" :disabled="busy">
         <option value="SINGLE">单选题</option>
         <option value="SHORT">简答题</option>
-      </select>
-      <label for="single-count">练习题数</label>
+      </select></div>
+      <div class="practice-field"><label for="single-count">练习题数</label>
       <input
         id="single-count"
         v-model.number="size"
@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
         :max="limit || 1"
         required
         :disabled="!limit || busy"
-      />
+      /></div>
       <button class="button primary" :disabled="!limit || busy">
         {{ busy ? "准备中…" : "开始" + label + "练习" }}
       </button>
@@ -191,4 +191,9 @@ li {
   padding: 7px 0;
   border-bottom: 1px solid var(--line);
 }
+.practice-launcher form { padding: 14px 16px; align-items: end; background: #eaf2ef; border-radius: 10px; }
+.practice-field { display: grid; gap: 4px; }
+.practice-field :is(select, input) { min-height: 38px; padding: 5px 8px; font: inherit; color: var(--ink); border: 1px solid #bccfc7; background: white; border-radius: 6px; }
+.practice-launcher small { align-self: center; }
+.practice-launcher summary { width: fit-content; min-height: 34px; padding-block: 7px; cursor: pointer; }
 </style>

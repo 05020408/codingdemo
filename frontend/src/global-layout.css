@@ -141,3 +141,22 @@
   .login-form { margin: 0; }
   .login-form h2 { font-size: 28px; }
 }
+
+:root { --layout-ground: #f3f6f7; --accent: #335f76; --accent-soft: #e7f0f4; }
+.workspace .app-header .brand-mark, .login-story .brand-mark { color: white; background: #24565a; }
+.workspace .app-header .home-navigation nav > a:not([aria-current="page"]) { border-bottom-color: transparent; }
+.home-workspace .collection-heading :is(button,a):focus-visible, .login-story :focus-visible { outline-color: #d8edba; }
+.login-layout .login-story {
+  isolation: isolate; color: #fff; background: linear-gradient(140deg,#183842,#285356 75%,#38716a);
+  justify-content: flex-start;
+}
+.login-story .brand { position: relative; color: #fff; z-index: 1; }
+.login-layout .login-story .login-title { margin: auto 0 0; }
+.login-layout .login-story h1 { color: white; font-size: clamp(32px,4vw,64px); }
+.login-layout .login-story .book-stack { margin: 40px 0 auto; transform: scale(1.35); transform-origin: left top; }
+@media (max-width: 750px) {
+  .login-layout .login-story { padding-block: 20px; }
+  .login-layout .login-story .login-title { margin: 12px 0 0; }
+  .login-layout .login-story h1 { font-size: 26px; }
+  .login-layout .login-story .book-stack { position: absolute; right: 0; bottom: 12px; margin: 0; transform: scale(.52); transform-origin: right bottom; }
+}

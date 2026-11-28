@@ -12,7 +12,7 @@ const home = computed(() => route.path === '/');
 const courseSpace = computed(() => route.path.startsWith('/courses/'));
 const summarySpace = computed(() => route.path.endsWith('/summary'));
 const reading = computed(() => route.path.startsWith('/materials/'));
-const locationLabel = computed(() => route.path.endsWith('/summary') ? '课件核心摘要' : route.path.startsWith('/materials/') ? '课件阅读' : route.path.startsWith('/courses/') ? '课程空间' : '我的课程');
+const locationLabel = computed(() => route.params.practice ? '课程练习' : route.path.endsWith('/summary') ? '课件核心摘要' : route.path.startsWith('/materials/') ? '课件阅读' : route.path.startsWith('/courses/') ? '课程空间' : '我的课程');
 const logoutError = ref("");
 const leaving = ref(false);
 async function logout() {

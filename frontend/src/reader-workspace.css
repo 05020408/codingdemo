@@ -132,3 +132,16 @@
 @media (prefers-reduced-motion: no-preference) {
   .reader-page-track > span { transition: width .18s ease; }
 }
+
+.reader-page .reader-view-actions {
+  padding: 4px; gap: 3px; background: #fff; border: 1px solid var(--line); border-radius: 12px;
+}
+.reader-page .reader-view-actions .button { min-height: 34px; border-color: transparent; border-radius: 8px; box-shadow: none; color: #425567; background: transparent; }
+.reader-page .reader-view-actions .button:hover { background: #eef5f3; }
+.reader-page .reader-view-actions button[aria-expanded="true"] { color: #174e4e; background: #e1f0ea; }
+.reader-page .reader-layout { --reader-canvas: #d9e3e5; }
+.reader-page .reader-chat .chat-heading { background: #edf5f1; border-bottom-color: #d3e5dc; }
+.reader-page .reader-chat .chat-heading h2::before { background: #286a67; }
+@media (max-width: 750px) {
+  .reader-page .reader-view-actions { width: fit-content; max-width: 100%; }
+}

@@ -64,8 +64,8 @@ onBeforeUnmount(() => { disposed = true; generation++; });
       <p v-if="notice" class="notice" role="status"><AppIcon name="check" :size="17" />{{ notice }}</p>
       <nav class="course-tabs" aria-label="课程功能">
         <RouterLink :to="{ query: { ...route.query, tab: 'materials' } }" :class="{ active: tab === 'materials' }" :aria-current="tab === 'materials' ? 'page' : undefined"><AppIcon name="file" :size="18" />课程课件</RouterLink>
-        <RouterLink :to="{ query: { ...route.query, tab: 'focus' } }" :class="{ active: tab === 'focus' }" :aria-current="tab === 'focus' ? 'page' : undefined"><span class="tab-glyph" aria-hidden="true">重</span>复习重点</RouterLink>
-        <RouterLink :to="{ query: { ...route.query, tab: 'chat' } }" :class="{ active: tab === 'chat' }" :aria-current="tab === 'chat' ? 'page' : undefined"><span class="tab-glyph" aria-hidden="true">问</span>答疑记录</RouterLink>
+        <RouterLink :to="{ query: { ...route.query, tab: 'focus' } }" :class="{ active: tab === 'focus' }" :aria-current="tab === 'focus' ? 'page' : undefined"><AppIcon name="bookmark" :size="18" />复习重点</RouterLink>
+        <RouterLink :to="{ query: { ...route.query, tab: 'chat' } }" :class="{ active: tab === 'chat' }" :aria-current="tab === 'chat' ? 'page' : undefined"><AppIcon name="chat" :size="18" />答疑记录</RouterLink>
         <RouterLink :to="{ query: { tab: 'notes', notePage: route.query.notePage, noteQ: route.query.noteQ } }" :class="{ active: tab === 'notes' }" :aria-current="tab === 'notes' ? 'page' : undefined"><AppIcon name="edit" :size="18" />笔记</RouterLink>
         <RouterLink :to="{ query: { tab: 'questions' } }" :class="{ active: tab === 'questions' }" :aria-current="tab === 'questions' ? 'page' : undefined"><AppIcon name="outline" :size="18" />习题</RouterLink>
         <RouterLink :to="{ query: { tab: 'progress' } }" :class="{ active: tab === 'progress' }" :aria-current="tab === 'progress' ? 'page' : undefined"><AppIcon name="chart" :size="18" />复习进展</RouterLink>

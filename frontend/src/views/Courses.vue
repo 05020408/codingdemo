@@ -5,6 +5,7 @@ import { message, request } from "../api";
 import type { Course, Page } from "../api";
 import { courseIcon, courseTheme, formatDate } from "../coursePresentation";
 import AppIcon from "../components/AppIcon.vue";
+import BookStack from "../components/BookStack.vue";
 import CourseActions from "../components/CourseActions.vue";
 import CourseForm from "../components/CourseForm.vue";
 
@@ -77,10 +78,16 @@ onBeforeUnmount(() => { disposed = true; generation++; });
 <template>
   <section class="page-content collection-page">
     <div class="page-heading collection-heading">
-      <div>
+      <div class="shelf-intro">
         <h1>我的课程</h1>
+        <div class="shelf-actions">
+          <button class="button primary" @click="adding = true"><AppIcon name="add" :size="18" />添加课程</button>
+          <RouterLink v-if="!loading && !error && !query && page === 1 && courses[0]" class="recent-course" :to="`/courses/${courses[0].id}`">
+            <span>最近更新</span><strong>{{ courses[0].name }}</strong><AppIcon name="arrow" :size="16" />
+          </RouterLink>
+        </div>
       </div>
-      <button class="button primary" @click="adding = true"><AppIcon name="add" />添加课程</button>
+      <BookStack />
     </div>
     <p v-if="notice" role="status" class="notice"><AppIcon name="check" :size="17" />{{ notice }}</p>
     <div class="collection-toolbar">
@@ -121,7 +128,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
     <div v-else class="course-grid">
       <article v-for="course in courses" :key="course.id" class="course-card" :style="courseTheme(course.id)">
         <RouterLink :to="`/courses/${course.id}`" class="course-card-link">
-          <div class="card-top" aria-hidden="true"><span class="course-bookmark"><AppIcon class="course-subject-icon" :name="courseIcon(course.name)" :size="30" /></span><span class="course-cover-lines"></span></div>
+          <div class="card-top" aria-hidden="true"><span class="course-bookmark"><AppIcon class="course-subject-icon" :name="courseIcon(course.name)" :size="30" /></span><AppIcon class="course-imprint" :name="courseIcon(course.name)" :size="96" /></div>
           <h3>{{ course.name }}</h3>
           <p v-if="course.remark" class="course-card-remark">{{ course.remark }}</p>
           <div class="card-footer"><span>{{ formatDate(course.updatedAt) }} 更新</span><strong>进入课程<AppIcon name="arrow" :size="16" /></strong></div>

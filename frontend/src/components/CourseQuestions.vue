@@ -175,11 +175,13 @@ onBeforeUnmount(() => {
     <header>
       <h2 id="bank-title">{{ favoritesOnly ? "我的收藏" : "课程题库" }}</h2>
       <span v-if="list && !loading && !error" class="muted">{{ list.total }} 道</span>
-      <RouterLink class="button secondary import-entry" :to="{query:{tab:'questions',book:favoritesOnly ? undefined : 'favorites'}}">
+      <div class="bank-actions">
+      <RouterLink class="button secondary" :to="{query:{tab:'questions',book:favoritesOnly ? undefined : 'favorites'}}">
         {{ favoritesOnly ? "返回课程题库" : "我的收藏" }}
       </RouterLink>
       <RouterLink class="button secondary" :to="{query:{tab:'questions',book:'mistakes'}}">错题本</RouterLink>
       <button v-if="!favoritesOnly" class="button secondary" @click="importing=true">导入习题</button>
+      </div>
     </header>
     <QuestionImport v-if="importing" :course-id="courseId" @close="importing=false" @imported="imported" />
     <div class="bank-filters">
@@ -339,13 +341,14 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 .question-row-head { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
-.import-entry { margin-inline-start: auto; }
+.bank-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
 .question-bank h2 {
   margin: 0;
 }
 .bank-filters {
-  align-items: end;
-  margin: 16px 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end; padding: 14px 16px; background: white; border: 1px solid var(--line);
+  border-radius: 10px; margin: 16px 0;
 }
 .bank-filters > div {
   display: grid;
@@ -359,7 +362,7 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 .bank-filters select {
-  max-width: min(21rem, 100%);
+  width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); font: inherit;
 }
 .bank-list {
   list-style: none;
@@ -430,5 +433,11 @@ onBeforeUnmount(() => {
 .delete-stem {
   max-height: 9rem;
   overflow: auto;
+}
+@media (max-width: 750px) {
+  .bank-actions { flex-basis: 100%; margin-inline-start: 0; }
+  .bank-actions .button { min-height: 38px; padding: 7px 12px; }
+  .bank-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+  .bank-filters > div:first-child { grid-column: 1 / -1; }
 }
 </style>

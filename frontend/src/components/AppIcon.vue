@@ -7,6 +7,7 @@ const paths = {
   math: "M18 4H6l7 8-7 8h12",
   language: "M3 5h12 M9 3v2 M12 5c-1 6-4 9-8 11 M5 8c1 3 4 6 7 8 M14 21l4-11 4 11 M15.5 17h5",
   code: "M8 6l-6 6 6 6 M16 6l6 6-6 6 M14 3l-4 18",
+  bookmark: "M6 3h12v18l-6-4-6 4z",
   book: "M12 5v16 M12 5C9 3 5 3 2 4v15c3-1 7-1 10 2 3-3 7-3 10-2V4c-3-1-7-1-10 1",
   courses: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
   add: "M12 5v14 M5 12h14",

@@ -193,3 +193,9 @@
     min-height: 330px;
   }
 }
+
+.summary-version-menu { display: none; }
+@media (max-width: 760px) {
+  .summary-sidebar .summary-version { display: none; }
+  .summary-version-menu { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 8px; background: white; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); font: inherit; }
+}

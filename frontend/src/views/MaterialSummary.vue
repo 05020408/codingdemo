@@ -140,6 +140,15 @@ async function select(value: string) {
   editing.value = false;
   chosen.value = value;
 }
+async function selectFromMenu(event: Event) {
+  const menu = event.currentTarget as HTMLSelectElement;
+  const next = menu.value;
+  menu.value = chosen.value;
+  await select(next);
+}
+function versionState(v: SummaryVersion) {
+  return [summaryStatus[v.status], state.value?.current?.id === v.id ? "当前采用" : "", v.stale ? "来源已变化" : ""].filter(Boolean).join(" · ");
+}
 function edit() {
   draft.value = version.value?.markdown ?? "";
   savedDraft.value = draft.value;
@@ -232,11 +241,14 @@ onBeforeUnmount(() => {
         <aside class="summary-sidebar">
           <h2>摘要版本</h2>
           <p v-if="!state.versions.length" class="muted">尚未生成摘要</p>
+          <select v-if="state.versions.length" class="summary-version-menu" aria-label="选择摘要版本" :value="chosen" :disabled="busy || uncertain" @change="selectFromMenu">
+            <option v-for="v in state.versions" :key="v.id" :value="v.id">v{{ v.number }} · {{ v.origin === "USER" ? "人工编辑" : "AI 整理" }} · {{ versionState(v) }}</option>
+          </select>
           <button
             v-for="v in state.versions"
             :key="v.id"
             class="summary-version"
-            :class="{ selected: chosen === v.id }"
+            :class="{ selected: chosen === v.id }" :aria-pressed="chosen === v.id"
             :disabled="busy || uncertain"
             @click="select(v.id)"
           >
@@ -244,9 +256,7 @@ onBeforeUnmount(() => {
               >v{{ v.number }} ·
               {{ v.origin === "USER" ? "人工编辑" : "AI 整理" }}</strong
             ><span
-              >{{ summaryStatus[v.status]
-              }}{{ state.current?.id === v.id ? " · 当前采用" : ""
-              }}{{ v.stale ? " · 来源已变化" : "" }}</span
+              >{{ versionState(v) }}</span
             >
           </button>
           <div class="summary-generate">

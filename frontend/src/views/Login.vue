@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BookStack from "../components/BookStack.vue";
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { useAuth } from "../stores/auth";
@@ -49,19 +50,14 @@ async function submit() {
     <section class="login-story">
       <div class="brand">
         <span class="brand-mark">知</span
-        ><span>知笺<small>期末复习工作台</small></span>
+        ><span>知笺</span>
       </div>
-      <div>
-        <h1>把一门课，<br />慢慢读懂。</h1>
-        <p>课件、重点与答疑，放在一起。</p>
-      </div>
-      <div class="paper-decoration" aria-hidden="true">
-        <span>课程索引</span><i></i><i></i><i></i><b>01</b>
-      </div>
+      <div class="login-title"><h1>期末复习工作台</h1></div>
+      <BookStack />
     </section>
     <section class="login-panel">
       <form @submit.prevent="submit" class="login-form">
-        <h2>{{ registering ? "创建账号" : "欢迎回来" }}</h2>
+        <h2>{{ registering ? "创建账号" : "登录知笺" }}</h2>
         <p class="muted">
           {{
             registering

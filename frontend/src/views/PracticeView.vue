@@ -240,8 +240,9 @@ onBeforeUnmount(() => {
         </ol>
       </section>
       <article v-else-if="item" class="practice-card">
-        <p class="muted">第 {{ item.position }} / {{ session.items.length }} 题</p>
+        <div class="practice-position"><span>第 <strong>{{ item.position }}</strong> / {{ session.items.length }} 题</span>
         <QuestionFavorite :key="item.questionId" :course-id="course" :question-id="item.questionId" :favorite="item.favorite" :deleted="item.deleted" :disabled="busy" @pending="busy = $event" @saved="favoriteSaved" />
+        </div>
         <h2 id="practice-stem">{{ item.stem }}</h2>
         <ShortAnswerEditor
           v-if="item.written && item.outcome === 'PENDING' && !session.finished"
@@ -479,4 +480,9 @@ fieldset label.chosen {
 .ratings legend {
   margin-bottom: 0.5rem;
 }
+.practice-position { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: .75rem; margin-bottom: 1rem; }
+.practice-position strong { font-size: 1.25rem; color: #24565a; }
+.practice-card fieldset label.chosen { background: #eaf3ef; border-color: #33746f; }
+.practice-card fieldset label:focus-within { outline: 2px solid #33746f; outline-offset: 1px; }
+.practice-card .score { padding: 16px; background: #eaf3ef; border-radius: 8px; }
 </style>

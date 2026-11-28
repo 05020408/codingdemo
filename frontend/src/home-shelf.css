@@ -46,8 +46,6 @@
 .home-workspace .course-card-link { min-height: 322px; padding: 0 28px; overflow: hidden; }
 .home-workspace .card-top { position: relative; margin: 0 -28px; padding: 22px 28px; min-height: 112px; background: var(--course-paper); border-bottom: 1px solid #17264006; }
 .home-workspace .course-bookmark { position: relative; width: 52px; height: 64px; background: #ffffffd9; border: 1px solid #ffffff; border-left: 4px solid var(--course-tone); border-radius: 3px 8px 8px 3px; box-shadow: 4px 4px 0 #ffffff8c; color: var(--course-tone); font: 27px/1 "STZhongsong", "SimSun", serif; }
-.home-workspace .course-cover-lines { width: 58px; height: 22px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; color: var(--course-tone); opacity: .16; margin-left: auto; margin-right: 12px; transform: skewY(-8deg); }
-.home-workspace .course-cover-lines::after { content: ""; display: block; height: 10px; border-bottom: 1px solid currentColor; }
 .home-workspace .course-card h3 { font: 600 clamp(23px, 1.6vw, 28px)/1.5 "STZhongsong", "SimSun", serif; margin: 24px 0 10px; }
 .home-workspace .course-card-remark { font-size: 14px; line-height: 1.8; margin-bottom: 24px; color: #69788d; }
 .home-workspace .card-footer { padding: 18px 0; font-size: 12px; gap: 12px; }
@@ -98,4 +96,53 @@
   .home-workspace .course-card h3 { font-size: 24px; margin-top: 20px; }
   .home-workspace .course-card-remark { font-size: 13px; }
   .home-workspace .card-footer { font-size: 11px; }
+}
+
+/* The shelf shares its book illustration with the sign-in page. */
+.home-workspace .collection-page .collection-heading {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: clamp(22px, 2.5vw, 36px) clamp(22px, 3vw, 46px);
+  min-height: 174px; margin-bottom: 20px;
+  background: linear-gradient(110deg, #183842 5%, #214952 68%, #35665f);
+  color: white; border-radius: 16px;
+}
+.collection-heading::before, .login-story::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(#d5f2de12 1px, transparent 1px), linear-gradient(90deg, #d5f2de12 1px, transparent 1px);
+  background-size: 26px 26px; mask-image: linear-gradient(110deg, transparent 14%, black);
+}
+.shelf-intro { position: relative; z-index: 1; min-width: 0; }
+.home-workspace .shelf-intro h1 { color: white; font-size: clamp(32px, 3vw, 46px); line-height: 1.18; }
+.shelf-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 24px; margin-top: 20px; }
+.shelf-actions .button.primary { background: #d8edba; color: #1e392e; border-color: #d8edba; min-height: 40px; }
+.shelf-actions .button.primary:hover { background: #eaf8d3; }
+.recent-course { display: inline-flex; align-items: center; gap: 8px; color: #fff; min-width: 0; max-width: 100%; }
+.recent-course span { color: #cee0d9; font-size: .78rem; flex: none; }
+.recent-course strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 36ch; font-size: .9rem; }
+.recent-course:hover strong { text-decoration: underline; }
+.collection-heading .book-stack { margin: -14px clamp(0px, 3vw, 48px) -14px 0; }
+.home-workspace .collection-toolbar { margin-bottom: 18px; padding: 10px 0; border: 0; }
+.home-workspace .course-grid { gap: 18px; }
+.home-workspace .course-card-link { min-height: 246px; padding: 0 20px; }
+.home-workspace .card-top { margin: 0 -20px; min-height: 80px; padding: 12px 20px; overflow: hidden; background-image: repeating-linear-gradient(90deg, transparent 0 19px, #ffffff44 19px 20px); }
+.home-workspace .course-bookmark { width: 44px; height: 51px; }
+.course-imprint { position: absolute; right: 44px; top: 7px; transform: rotate(-14deg); opacity: .1; color: var(--course-tone); }
+.home-workspace .course-card h3 { font-size: clamp(20px, 1.5vw, 25px); margin: 16px 0 5px; }
+.home-workspace .course-card-remark { margin-bottom: 15px; line-height: 1.65; }
+.home-workspace .card-footer { padding: 12px 0; }
+.home-workspace .course-skeleton { min-height: 246px; }
+@media (min-width: 1320px) {
+  .home-workspace .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 750px) {
+  .home-workspace .collection-page .collection-heading { min-height: 140px; padding: 20px; }
+  .collection-heading .book-stack { position: absolute; right: -15px; bottom: 25px; transform: scale(.58); transform-origin: right bottom; opacity: .85; }
+  .shelf-intro { width: calc(100% - 78px); }
+  .shelf-actions { align-items: start; flex-direction: column; gap: 9px; margin-top: 12px; }
+  .recent-course { gap: 5px; }
+  .recent-course strong { font-size: .8rem; }
+  .home-workspace .course-card-link { min-height: 205px; }
+  .home-workspace .card-top { min-height: 62px; padding-block: 8px; }
+  .home-workspace .course-bookmark { height: 42px; width: 38px; }
+  .home-workspace .course-card h3 { margin-top: 12px; }
 }
