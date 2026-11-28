@@ -11,6 +11,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.FileSystemUtils;
 
 @Component
 public class PreviewConverter {
@@ -30,6 +31,22 @@ public class PreviewConverter {
     if (executable.isBlank() || !Files.isRegularFile(Path.of(executable)))
       throw new ApiException(503, "CONVERTER_NOT_CONFIGURED", "预览转换服务尚未配置，配置后可重试；原件仍可下载");
     Files.createDirectories(work);
+    // LibreOffice creates deeply nested files in its profile. Keep it independent of the storage path.
+    Path profile = Files.createTempDirectory("zj-lo-");
+    try {
+      exportPdf(source, work, profile);
+    } finally {
+      FileSystemUtils.deleteRecursively(profile);
+    }
+    Path pdf = work.resolve(source.getFileName().toString().replaceFirst("(?i)\\.pptx$", ".pdf"));
+    if (!Files.isRegularFile(pdf) || Files.size(pdf) > 200L * 1024 * 1024)
+      throw new ApiException(422, "CONVERSION_FAILED", "未生成可用 PDF，或结果超过处理限制");
+    if (!pdf.getFileName().toString().equals("preview.pdf"))
+      Files.move(pdf, work.resolve("preview.pdf"));
+    verifyAndRender(work, slides, progress);
+  }
+
+  private void exportPdf(Path source, Path work, Path profile) throws Exception {
     String filter =
         "pdf:impress_pdf_Export:{\"ExportHiddenSlides\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportNotesPages\":{\"type\":\"boolean\",\"value\":\"false\"}}";
     if (System.getProperty("os.name").startsWith("Windows")) filter = filter.replace("\"", "\\\"");
@@ -37,7 +54,7 @@ public class PreviewConverter {
     Process process =
         new ProcessBuilder(
                 executable,
-                "-env:UserInstallation=" + work.resolve("profile").toUri(),
+                "-env:UserInstallation=" + profile.toUri(),
                 "--headless",
                 "--convert-to",
                 filter,
@@ -59,12 +76,6 @@ public class PreviewConverter {
         process.waitFor(10, TimeUnit.SECONDS);
       }
     }
-    Path pdf = work.resolve(source.getFileName().toString().replaceFirst("(?i)\\.pptx$", ".pdf"));
-    if (!Files.isRegularFile(pdf) || Files.size(pdf) > 200L * 1024 * 1024)
-      throw new ApiException(422, "CONVERSION_FAILED", "未生成可用 PDF，或结果超过处理限制");
-    if (!pdf.getFileName().toString().equals("preview.pdf"))
-      Files.move(pdf, work.resolve("preview.pdf"));
-    verifyAndRender(work, slides, progress);
   }
 
   public void verifyAndRender(

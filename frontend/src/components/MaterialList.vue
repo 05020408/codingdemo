@@ -415,7 +415,7 @@ onBeforeUnmount(() => {
       <form @submit.prevent="remove">
         <h2 id="material-delete-title">删除这份课件？</h2>
         <p class="muted">
-          课件原件、预览和阅读位置将被清理。请输入“{{
+          原件、预览和核心摘要将被删除。笔记、习题和作答记录会保留，原页将无法打开。请输入“{{
             removing?.displayName
           }}”确认，此操作无法撤销。
         </p>

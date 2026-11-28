@@ -469,17 +469,40 @@ class MaterialIntegrationTest {
     assertThat(db.queryForObject("SELECT stem FROM question_versions WHERE question_id=? AND version=1",String.class,id))
         .isEqualTo(body.stem());
     mvc.perform(as(c,body(put(endpoint+"/"+focusQuestion+"/favorite"),Map.of("favorite",true)))).andExpect(status().isOk());
+    String root = "/api/courses/" + course, history = root + "/short-practices/" + key();
+    mvc.perform(as(c, body(put(history), Map.of("favoritesOnly", true, "count", 1)))).andExpect(status().isOk());
+    mvc.perform(as(c, body(put(history + "/items/1/submit"), Map.of("text", "核对双方收发能力", "expectedVersion", 0))))
+        .andExpect(status().isOk());
+    mvc.perform(as(c, body(put(history + "/items/1/rating"), Map.of("rating", "PARTIAL")))).andExpect(status().isOk());
+
     mvc.perform(as(c,delete("/api/materials/" + material).param("expectedVersion","1").header("Idempotency-Key",key())))
         .andExpect(status().isAccepted());
     drain();
     mvc.perform(as(c,body(put("/api/courses/"+course+"/short-practices/"+key()),Map.of("favoritesOnly",true,"count",5))))
         .andExpect(jsonPath("$.data.items.length()").value(1)).andExpect(jsonPath("$.data.items[0].questionId").value(focusQuestion));
+    mvc.perform(get(history).session(c.session())).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items[0].feedback.pages[0].available").value(false))
+        .andExpect(jsonPath("$.data.items[0].feedback.pages[0].materialName").value("样例.pptx"))
+        .andExpect(jsonPath("$.data.items[0].feedback.pages[0].pageNo").value(2))
+        .andExpect(jsonPath("$.data.items[0].favorite").value(true))
+        .andExpect(jsonPath("$.data.items[0].outcome").value("RATED"));
+    mvc.perform(get(root + "/mistakes").session(c.session())).andExpect(jsonPath("$.data.total").value(1));
+    mvc.perform(get(root + "/progress").session(c.session()))
+        .andExpect(jsonPath("$.data.focus.confirmed").value(0)).andExpect(jsonPath("$.data.focus.total").value(1))
+        .andExpect(jsonPath("$.data.practice.shortRated").value(1));
     mvc.perform(get(endpoint + "/" + focusQuestion).session(c.session())).andExpect(jsonPath("$.data.pages[0].available").value(false))
         .andExpect(jsonPath("$.data.pages[0].materialName").value("样例.pptx"));
     mvc.perform(as(c,delete("/api/courses/" + course).param("expectedVersion","1").header("Idempotency-Key",key())))
         .andExpect(status().isAccepted());
     drain();
     assertThat(db.queryForObject("SELECT COUNT(*) FROM question_versions WHERE question_id=?",Integer.class,id)).isZero();
+    for (String path : List.of(history, endpoint, root + "/progress", root + "/mistakes", root + "/notes")) {
+      mvc.perform(get(path).session(c.session())).andExpect(status().isNotFound());
+    }
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM question_mistakes WHERE question_id=?", Integer.class, focusQuestion)).isZero();
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM practice_items WHERE course_id=?", Integer.class, course)).isZero();
+    mvc.perform(get("/api/courses/" + unrelated + "/progress").session(c.session())).andExpect(status().isOk());
+
   }
 
   @Test
@@ -542,6 +565,69 @@ class MaterialIntegrationTest {
     assertThat(meta(c,id).at("/stages/QUESTION_GENERATION/resultMessage").asText()).contains("跳过 2 道重复题");
     mvc.perform(get(questions).param("material",id).session(c.session())).andExpect(jsonPath("$.data.total").value(2));
     assertThat(db.queryForObject("SELECT COUNT(*) FROM async_jobs WHERE target_id=? AND type='MATERIAL_QUIZ'",Integer.class,id)).isEqualTo(2);
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.EnumSource(value = QuestionBank.Origin.class, names = {"FOCUS", "MATERIAL"})
+  void courseDeletionDiscardsAnInFlightQuiz(QuestionBank.Origin origin) throws Exception {
+    Client student = login();
+    String course = course(student), root = "/api/courses/" + course;
+    boolean materialQuiz = origin == QuestionBank.Origin.MATERIAL;
+    when(quizAi.available()).thenReturn(materialQuiz);
+    previewSuccess();
+    String material = upload(student, course, MaterialFixtures.deck(true), key()).path("materialId").asText();
+    drain();
+    String job;
+    if (materialQuiz) {
+      job = meta(student, material).at("/stages/QUESTION_GENERATION/jobId").asText();
+    } else {
+      when(quizAi.available()).thenReturn(true);
+      when(quizAi.canRequest(anyString(), eq(1))).thenReturn(true);
+      String focus = data(mvc.perform(as(student, body(post(root + "/focuses"), Map.of("content", "页标识")))
+          .header("Idempotency-Key", key())).andExpect(status().isCreated()).andReturn()).path("id").asText();
+      String page = slides(student, material).get(0).path("id").asText();
+      mvc.perform(as(student, body(put("/api/focuses/" + focus + "/matches/" + page),
+          Map.of("decision", "CONFIRMED", "expectedFocusVersion", 1)))).andExpect(status().isOk());
+      job = data(mvc.perform(as(student, body(post(root + "/focuses/" + focus + "/question-generation"),
+          Map.of("single", 0, "shortCount", 1, "contentRevision", 1))).header("Idempotency-Key", key()))
+          .andExpect(status().isAccepted()).andReturn()).path("jobId").asText();
+    }
+
+    var entered = new CountDownLatch(1);
+    var release = new CountDownLatch(1);
+    when(quizAi.complete(anyString(), eq(course), eq(job), eq(origin.name() + "_QUIZ"), anyString(), any(), any(), any()))
+        .thenAnswer(call -> {
+          JsonNode payload = json.valueToTree((Object) call.getArgument(5));
+          JsonNode page = payload.path("pages").get(0);
+          var question = Map.of("kind", "SHORT", "stem", "这页的标识是什么？", "options", List.of(),
+              "answer", "见原页", "explanation", "参照标识", "slideId", page.path("slideId").asText(),
+              "quote", page.path("text").asText().trim().substring(0, 4));
+          ReaderAiClient.Validator<?> validator = call.getArgument(7);
+          Object validBatch = validator.validate(json.writeValueAsString(Map.of("questions", List.of(question))));
+          entered.countDown();
+          assertThat(release.await(25, TimeUnit.SECONDS)).isTrue();
+          return validBatch;
+        });
+    var executor = Executors.newSingleThreadExecutor();
+    try {
+      var running = executor.submit(() -> quizzes.runOne(origin));
+      assertThat(entered.await(20, TimeUnit.SECONDS)).isTrue();
+      mvc.perform(as(student, delete(root).param("expectedVersion", "1").header("Idempotency-Key", key())))
+          .andExpect(status().isAccepted());
+      for (String path : List.of(root + "/questions", root + "/progress", "/api/jobs/" + job)) {
+        mvc.perform(get(path).session(student.session())).andExpect(status().isNotFound());
+      }
+      drain();
+      assertThat(db.queryForObject("SELECT status FROM courses WHERE id=?", String.class, course)).isEqualTo("DELETED");
+      release.countDown();
+      assertThat(running.get(15, TimeUnit.SECONDS)).isTrue();
+      assertThat(db.queryForObject("SELECT status FROM async_jobs WHERE id=?", String.class, job)).isEqualTo("CANCELLED");
+      assertThat(db.queryForObject("SELECT outcome FROM job_attempts WHERE job_id=?", String.class, job)).isEqualTo("CANCELLED");
+      assertThat(db.queryForObject("SELECT COUNT(*) FROM questions WHERE course_id=?", Integer.class, course)).isZero();
+    } finally {
+      release.countDown();
+      executor.shutdownNow();
+    }
   }
 
   @Test

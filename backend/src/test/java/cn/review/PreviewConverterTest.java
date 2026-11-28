@@ -22,12 +22,16 @@ class PreviewConverterTest {
     var slides = new PptTextExtractor().extract(Files.newInputStream(source));
     assertThat(slides.get(1).hidden()).isTrue();
     var progress = new ArrayList<Integer>();
+    // Production work paths contain both a job UUID and a lease UUID, sometimes under a long workspace name.
+    Path work = directory.resolve("课件预览验收目录").resolve("work").resolve(java.util.UUID.randomUUID().toString())
+        .resolve(java.util.UUID.randomUUID().toString());
+
     new PreviewConverter(System.getenv("CONVERTER_PATH"), 120)
-        .convert(source, directory.resolve("work"), slides, progress::add);
+        .convert(source, work, slides, progress::add);
     assertThat(progress).containsExactly(1, 2, 3, 4);
     for (int i = 1; i <= 4; i++) {
-      assertThat(Files.size(directory.resolve("work/page-" + i + ".png"))).isPositive();
-      assertThat(Files.size(directory.resolve("work/thumb-" + i + ".png"))).isPositive();
+      assertThat(Files.size(work.resolve("page-" + i + ".png"))).isPositive();
+      assertThat(Files.size(work.resolve("thumb-" + i + ".png"))).isPositive();
     }
   }
 

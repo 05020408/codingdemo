@@ -95,7 +95,7 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", outside));
             <AppIcon name="close" />
           </button>
         </div>
-        <p class="muted">“{{ course.name }}”及其关联的课件、重点和答疑记录将被清理，此操作无法撤销。</p>
+        <p class="muted">“{{ course.name }}”及其全部课件、重点、答疑、笔记、习题和作答记录（含错题与收藏）将被删除，此操作无法撤销。</p>
         <label :for="`confirm-course-${course.id}`">输入课程名称以确认</label>
         <input :id="`confirm-course-${course.id}`" ref="confirmationInput" v-model="confirmation"
           autocomplete="off" :disabled="busy" />
