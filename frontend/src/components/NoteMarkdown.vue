@@ -8,6 +8,17 @@ const parser = new MarkdownIt({ html: false, breaks: true })
   .use(katex, { trust: false, maxExpand: 200, maxSize: 10 })
   .disable("image");
 
+// Keep the source block as a fallback when a match is in Markdown syntax, e.g. a link destination.
+parser.core.ruler.after("block", "note-search-location", state => {
+  const term = state.env?.term;
+  if (typeof term !== "string" || !term) return;
+  const offset = state.src.toLowerCase().indexOf(term.toLowerCase());
+  if (offset < 0) return;
+  const line = state.src.slice(0, offset).split("\n").length - 1;
+  const block = state.tokens.filter(t => t.type !== "inline" && t.map && t.map[0] <= line && line < t.map[1]).pop();
+  block?.attrSet("data-note-match", "");
+});
+
 // Only HTTPS links and page references for the current document are interactive.
 parser.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
   const token = tokens[index]!;
@@ -26,10 +37,34 @@ parser.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
 </script>
 
 <script setup lang="ts">
-import { computed } from "vue";
-const props = defineProps<{ content: string; pageCount: number }>();
+import { computed, onMounted, ref, watch } from "vue";
+const props = defineProps<{ content: string; pageCount: number; term?: string }>();
 const emit = defineEmits<{ page: [page: number] }>();
-const rendered = computed(() => parser.render(props.content, { pageCount: props.pageCount }));
+const article = ref<HTMLElement>();
+const rendered = computed(() => parser.render(props.content, { pageCount: props.pageCount, term: props.term }));
+
+function revealMatch() {
+  const root = article.value;
+  if (!root || !props.term) return;
+  const block = root.querySelector("[data-note-match]");
+  const walker = document.createTreeWalker(block ?? root, NodeFilter.SHOW_TEXT);
+  const term = props.term.toLowerCase();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const value = node.textContent ?? "";
+    const start = value.toLowerCase().indexOf(term);
+    if (start < 0 || start + props.term.length > value.length) continue;
+    const range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, start + props.term.length);
+    const mark = document.createElement("mark");
+    range.surroundContents(mark);
+    mark.scrollIntoView({ block: "center" });
+    return;
+  }
+  block?.scrollIntoView({ block: "center" });
+}
+onMounted(revealMatch);
+watch(rendered, revealMatch, { flush: "post" });
 
 function followPage(event: MouseEvent) {
   if (!(event.target instanceof Element)) return;
@@ -43,7 +78,7 @@ function followPage(event: MouseEvent) {
 </script>
 
 <template>
-  <article class="note-markdown" v-html="rendered" @click="followPage"></article>
+  <article ref="article" class="note-markdown" v-html="rendered" @click="followPage"></article>
 </template>
 
 <style scoped>

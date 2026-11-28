@@ -96,8 +96,10 @@ function saveNow(): Promise<void> {
     if (alive) documentNote.value = note;
   }).catch(cause => {
     if (!alive) return;
-    conflict.value = cause instanceof ApiError && cause.code === "VERSION_CONFLICT";
-    saveError.value = conflict.value ? "另一窗口已保存新版，你的草稿仍在。" : message(cause);
+    const deleted = cause instanceof ApiError && cause.code === "NOTE_DELETED";
+    conflict.value = deleted || (cause instanceof ApiError && cause.code === "VERSION_CONFLICT");
+    saveError.value = deleted ? "这份笔记已在另一窗口删除，你的草稿仍在。"
+      : conflict.value ? "另一窗口已保存新版，你的草稿仍在。" : message(cause);
   }).finally(() => {
     pending = null;
     saving.value = false;
@@ -364,9 +366,9 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="clipNotice" class="note-answer-notice muted" role="status">{{ clipNotice }}</p>
         <footer class="note-window-footer">
-          <span class="muted" role="status">{{ saving ? "保存中…" : saveError ? "修改未保存" : dirty ? "等待保存…" : documentNote.version ? "已保存" : "尚未编辑" }}</span>
+          <span class="muted" role="status">{{ saving ? "保存中…" : saveError ? "修改未保存" : dirty ? "等待保存…" : documentNote.updatedAt ? "已保存" : "尚未编辑" }}</span>
           <button type="button" class="button secondary" :disabled="!dirty || saving || conflict || loadingNote" @click="saveNow">保存</button>
-          <button type="button" class="button secondary" :disabled="!draft && !documentNote.version" @click="downloadDraft">下载 .md</button>
+          <button type="button" class="button secondary" :disabled="!draft && !documentNote.updatedAt" @click="downloadDraft">下载 .md</button>
         </footer>
       </template>
       <button v-for="edge in (['left', 'right'] as const)" :key="edge" type="button"

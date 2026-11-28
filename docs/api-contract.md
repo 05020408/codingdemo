@@ -273,9 +273,12 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 
 | 接口 | 请求与结果 |
 | --- | --- |
-| `GET /api/courses/{courseId}/notes` | 使用 `page`、`size` 分页，默认 1、20。每份已保存文档返回一条元数据，按更新时间和课件 ID 倒序。 |
+| `GET /api/courses/{courseId}/notes` | 使用 `page`、`size` 分页，默认 1、20。可用 `q` 在该课程的课件名和 Markdown 正文中搜索，最长 200 个字符，按字面匹配、忽略大小写。结果含 `version` 和正文首次命中的原文片段 `snippet`，仅名称命中或未搜索时片段为 null。按更新时间和课件 ID 倒序。 |
 | `GET /api/courses/{courseId}/notes/{materialId}` | 返回笔记正文、版本和课件状态。未保存过的有效课件返回空正文和版本 0。 |
 | `PUT /api/courses/{courseId}/notes/{materialId}` | 提交 `{markdown,expectedVersion}`，需要 CSRF。相同内容可重试，正文不同且版本过期返回 409 `VERSION_CONFLICT`。 |
 | `GET /api/courses/{courseId}/notes/{materialId}/download` | 下载已保存的 UTF-8 Markdown 文件。 |
+| `DELETE /api/courses/{courseId}/notes/{materialId}?expectedVersion=N` | 需要 CSRF。删除整份文档及其旧版逐页笔记，成功或已删除返回 204。笔记有更新时返回 409。课件及复习重点保留。 |
 
-文档包含 `materialId`、`materialName`、`markdown`、`version`、`pageCount`、`sourceStatus` 和 `updatedAt`。来源状态为 `AVAILABLE`、`DELETED` 或 `UNAVAILABLE`。页码引用使用 Markdown 链接 `[第 21 页](#page-21)`，在知笺预览内跳转到该笔记所属的课件。课件删除后，已保存文档可预览和下载，写操作返回 409 `SOURCE_UNAVAILABLE`。课程删除时清理文档和历史逐页笔记。无权访问课程返回 404。
+文档包含 `materialId`、`materialName`、`markdown`、`version`、`pageCount`、`sourceStatus` 和 `updatedAt`。来源状态为 `AVAILABLE`、`DELETED` 或 `UNAVAILABLE`。页码引用使用 Markdown 链接 `[第 21 页](#page-21)`，在知笺预览内跳转到该笔记所属的课件。课件删除后，已保存文档可预览、下载和删除，编辑返回 409 `SOURCE_UNAVAILABLE`。课程删除时清理文档和历史逐页笔记。无权访问课程返回 404。
+
+删除笔记后，列表和搜索立即排除该文档，下载返回 404。若课件仍有效，编辑器读取到空正文、递增的版本和空的 `updatedAt`，可据此重新记笔记。旧编辑窗口提交之前的非空草稿会收到 409 `NOTE_DELETED`。

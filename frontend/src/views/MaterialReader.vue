@@ -34,7 +34,7 @@ const returnLocation = computed(() => ({
   hash: focusId.value ? "#focus-results" : undefined,
   query: focusId.value
     ? { tab: "focus", focus: focusId.value, focusPage: route.query.focusPage, mastery: route.query.mastery, match: route.query.match }
-    : returnToNotes.value ? { tab: "notes", notePage: route.query.notePage }
+    : returnToNotes.value ? { tab: "notes", notePage: route.query.notePage, noteQ: route.query.noteQ }
     : route.query.from === "history" ? { tab: "chat", chat: route.query.chat } : { tab: "materials" },
 }));
 let disposed = false, generation = 0, saveChain = Promise.resolve();

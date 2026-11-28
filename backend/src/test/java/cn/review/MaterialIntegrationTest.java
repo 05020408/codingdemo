@@ -319,6 +319,45 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void searchAndDeleteNotesAreCourseScopedAndOldEditorsCannotRestoreDeletedText() throws Exception {
+    Client c = login(), other = login();
+    String course = course(c), unrelated = course(c);
+    String material = upload(c, course, MaterialFixtures.deck(false), key()).path("materialId").asText();
+    String list = "/api/courses/" + course + "/notes", endpoint = list + "/" + material;
+    String markdown = "[zhijian-note-focus-tcp]: #focus\n\n# 传输层\nTCP 三次握手：SYN、SYN-ACK、ACK\n完成率 100%";
+    mvc.perform(as(c, body(put(endpoint), Map.of("markdown", markdown, "expectedVersion", 0))))
+        .andExpect(status().isOk());
+    for (String term : List.of("三次握手", "tcp")) {
+      mvc.perform(get(list).session(c.session()).param("q", term)).andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.total").value(1))
+          .andExpect(jsonPath("$.data.items[0].snippet").value("TCP 三次握手：SYN、SYN-ACK、ACK"));
+    }
+    mvc.perform(get(list).session(c.session()).param("q", "样例")).andExpect(jsonPath("$.data.total").value(1));
+    mvc.perform(get(list).session(c.session()).param("q", "_")).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(get(list).session(c.session()).param("q", "zhijian-note")).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(get(list).session(c.session()).param("q", "%"))
+        .andExpect(jsonPath("$.data.items[0].snippet").value("完成率 100%"));
+    mvc.perform(get("/api/courses/" + unrelated + "/notes").param("q", "TCP").session(c.session()))
+        .andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(as(other, delete(endpoint).param("expectedVersion", "1"))).andExpect(status().isNotFound());
+    mvc.perform(as(c, delete(endpoint).param("expectedVersion", "2"))).andExpect(status().isConflict());
+    for (int i = 0; i < 2; i++) {
+      mvc.perform(as(c, delete(endpoint).param("expectedVersion", "1"))).andExpect(status().isNoContent());
+    }
+    mvc.perform(get(list).session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(get(endpoint + "/download").session(c.session())).andExpect(status().isNotFound());
+    mvc.perform(as(c, body(put(endpoint), Map.of("markdown", markdown, "expectedVersion", 1))))
+        .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOTE_DELETED"));
+    mvc.perform(get(endpoint).session(c.session())).andExpect(jsonPath("$.data.markdown").value(""))
+        .andExpect(jsonPath("$.data.version").value(2));
+    mvc.perform(as(c, body(put(endpoint), Map.of("markdown", "重新记笔记", "expectedVersion", 2))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.version").value(3));
+    mvc.perform(as(c, delete(endpoint).param("expectedVersion", "1"))).andExpect(status().isConflict());
+    mvc.perform(get(list).session(c.session()).param("q", "三次握手")).andExpect(jsonPath("$.data.total").value(0));
+    drain();
+  }
+
+  @Test
   void firstSaveCreatesExactlyOneDocumentPerPpt() throws Exception {
     Client c = login();
     String course = course(c);

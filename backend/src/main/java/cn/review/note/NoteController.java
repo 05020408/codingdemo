@@ -43,7 +43,7 @@ public class NoteController {
       @PathVariable String course, @PathVariable String material,
       @AuthenticationPrincipal StudentPrincipal user) {
     var note = notes.get(user.id(), course, material);
-    if (note.version() == 0) throw ApiException.missing();
+    if (note.updatedAt() == null) throw ApiException.missing();
     String name = note.materialName().replaceFirst("(?i)\\.pptx$", "")
         .replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").strip();
     return ResponseEntity.ok()
@@ -59,8 +59,16 @@ public class NoteController {
       @PathVariable String course,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "") String q,
       @AuthenticationPrincipal StudentPrincipal user,
       HttpServletRequest request) {
-    return Api.ok(notes.list(user.id(), course, page, size), request);
+    return Api.ok(notes.list(user.id(), course, page, size, q), request);
+  }
+
+  @DeleteMapping("/{material}")
+  ResponseEntity<Void> delete(@PathVariable String course, @PathVariable String material,
+      @RequestParam long expectedVersion, @AuthenticationPrincipal StudentPrincipal user) {
+    notes.delete(user.id(), course, material, expectedVersion);
+    return ResponseEntity.noContent().build();
   }
 }

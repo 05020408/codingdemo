@@ -3,11 +3,12 @@ export interface NoteEntry {
   materialName: string;
   sourceStatus: "AVAILABLE" | "DELETED" | "UNAVAILABLE";
   updatedAt: string;
+  version: number;
+  snippet: string | null;
 }
 
-export interface NoteDocument extends Omit<NoteEntry, "updatedAt"> {
+export interface NoteDocument extends Omit<NoteEntry, "updatedAt" | "snippet"> {
   markdown: string;
-  version: number;
   pageCount: number;
   updatedAt: string | null;
 }
