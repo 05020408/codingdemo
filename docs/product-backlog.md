@@ -205,3 +205,7 @@ PB10 新增从阅读侧栏将已完成的 AI 答疑追加到所在课件的 Mark
 独立测试库使用三种来源样题验证了桌面端原页往返、刷新后新版可见、并发编辑保留输入、上传题缺少答案，以及手机宽度下的筛选和删除。后端集成测试为 `MaterialIntegrationTest.courseBankSharesThreeSourcesAndPreservesQuestionVersions`。PB11–PB13 后续接入题目生产和导入，下一张开发卡为 PB15 单选作答与服务端判分。
 
 2026 年 11 月 28 日，PB15 接入课程题库。学生按现有筛选范围选择数量后逐题作答，可跳过、提前结束或从练习记录继续。提交后可查看当时的选择、标准答案和解析，并跳往仍可访问的课件原页。计分以已客观判分题为分母，无标准答案的选择单独记录。并发提交、旧版本判分与零分母统计由 MySQL 集成测试覆盖。下一张开发卡为 PB16 简答题与自评。
+
+2026 年 11 月 28 日，PB16 接入课程题库。学生可按来源、课件和重点筛选简答题，续写草稿，提交后对照该题版本的参考答案，再记录「不会」「部分掌握」或「已掌握」。无参考答案的上传题支持自行评价。练习记录可恢复草稿或待自评状态，主动结束保留未完成的回答。
+
+开发自测使用独立 MySQL 测试库。复现入口为 `MaterialIntegrationTest.shortPracticeResumesDraftAndSelfAssessmentWithPinnedReference` 和 `uploadedShortQuestionsKeepUnratedAndSkippedAnswersOnEarlyFinish`。覆盖旧版答案、多窗口草稿冲突、幂等提交和跨账号访问。93 项后端测试和前端生产构建通过。桌面浏览器验证草稿刷新、离开时补存、从练习记录恢复和 PPT 原页往返；手机宽度验证自评、无参考答案题和结果回看。原有单选浏览器回归通过。按 Sprint 2 的依赖顺序，下一张卡为 PB11 从复习重点生成题目。

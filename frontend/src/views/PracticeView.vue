@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from "vue-router";
 import { ApiError, message, request } from "../api";
-import { practiceEndpoint, outcomeLabels, type Practice, type PracticeItem } from "../practices";
+import ShortAnswerEditor from "../components/ShortAnswerEditor.vue";
+import {
+  practiceEndpoint,
+  outcomeLabels,
+  ratingLabels,
+  type Rating,
+  type PracticeKind,
+  type Practice,
+  type PracticeItem,
+} from "../practices";
+const props = withDefaults(defineProps<{ kind?: PracticeKind }>(), { kind: "SINGLE" });
+const short = props.kind === "SHORT";
+const editor = ref<InstanceType<typeof ShortAnswerEditor>>();
 const route = useRoute(),
   router = useRouter();
 const course = String(route.params.id),
   id = String(route.params.practice),
-  endpoint = practiceEndpoint(course, id);
+  endpoint = practiceEndpoint(course, id, props.kind);
 const session = ref<Practice>(),
   busy = ref(false),
   loading = ref(true),
@@ -28,11 +40,28 @@ const item = computed(() => {
   const target = Number(route.query.step);
   return (
     run.items.find((i) => i.position === target) ??
+    run.items.find((i) => i.outcome === "REVEALED") ??
+    run.items.find((i) => i.outcome === "PENDING" && i.written?.text) ??
     run.items.find((i) => i.outcome === "PENDING") ??
     run.items[0]
   );
 });
-const nextPending = computed(() => session.value?.items.find((i) => i.outcome === "PENDING"));
+const nextPending = computed(() =>
+  session.value?.items.find((i) => i.outcome === "PENDING" || i.outcome === "REVEALED"),
+);
+const awaiting = computed(() => session.value?.items.filter((i) => i.outcome === "REVEALED").length ?? 0);
+function ratedCount(rating: Rating) {
+  return session.value?.items.filter((i) => i.written?.rating === rating).length ?? 0;
+}
+async function saveBeforeLeaving() {
+  return !busy.value && ((await editor.value?.flush()) ?? true);
+}
+onBeforeRouteLeave((to) => (to.path === "/login" ? true : saveBeforeLeaving()));
+onBeforeRouteUpdate(async (to, from) => {
+  if (to.path !== from.path) return saveBeforeLeaving();
+  if (to.query.step !== from.query.step && Number(to.query.step) !== item.value?.position)
+    return (await editor.value?.flush()) ?? true;
+});
 const finishDialog = ref<HTMLDialogElement>();
 let alive = true;
 async function load() {
@@ -73,11 +102,42 @@ async function submit(skip: boolean) {
     busy.value = false;
   }
 }
+async function writtenAction(action: "skip" | "submit" | "rating", rating?: Rating) {
+  const current = item.value;
+  if (!current || busy.value) return;
+  busy.value = true;
+  error.value = "";
+  try {
+    const field = editor.value;
+    if (field && !(await field.flush())) return;
+    const body = action === "rating" ? { rating } : field?.answer();
+    const result = await request<Practice>(
+      endpoint + "/items/" + current.position + "/" + action,
+      "PUT",
+      body,
+    );
+    await step(current.position);
+    session.value = result;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409 && editor.value) {
+      editor.value.showConflict(cause);
+    } else {
+      if (cause instanceof ApiError && cause.status === 409) await load();
+      error.value = message(cause);
+    }
+  } finally {
+    busy.value = false;
+  }
+}
 async function finish() {
   if (busy.value) return;
   busy.value = true;
   error.value = "";
   try {
+    if (editor.value && !(await editor.value.flush())) {
+      finishDialog.value?.close();
+      return;
+    }
     const result = await request<Practice>(endpoint + "/finish", "PUT");
     if (!alive) return;
     finishDialog.value?.close();
@@ -90,7 +150,7 @@ async function finish() {
     busy.value = false;
   }
 }
-function optionText(i: PracticeItem, key: string) {
+function optionText(i: PracticeItem, key?: string) {
   return i.options.find((o) => o.id === key)?.text ?? "";
 }
 watch(
@@ -113,7 +173,7 @@ onBeforeUnmount(() => {
       >返回课程题库</RouterLink
     >
     <header>
-      <h1>{{ summary ? "练习结果" : "单选练习" }}</h1>
+      <h1>{{ summary ? "练习结果" : short ? "简答练习" : "单选练习" }}</h1>
       <button
         v-if="session && !session.finished"
         class="text-button"
@@ -129,35 +189,93 @@ onBeforeUnmount(() => {
     </p>
     <template v-if="session && !loading">
       <section v-if="summary" class="practice-card">
-        <dl class="score">
-          <div>
-            <dt>正确率</dt>
-            <dd>{{ session.score.percent === null ? "暂无" : session.score.percent + "%" }}</dd>
-          </div>
-          <div>
-            <dt>已判分</dt>
-            <dd>{{ session.score.graded }}</dd>
-          </div>
-          <div>
-            <dt>答对</dt>
-            <dd>{{ session.score.correct }}</dd>
-          </div>
-        </dl>
-        <p class="muted">
-          跳过 {{ session.score.skipped }} 题 · 未作答 {{ session.score.pending }} 题 · 无标准答案已作答
-          {{ session.score.ungraded }} 题
-        </p>
+        <template v-if="short">
+          <dl class="score">
+            <div v-for="(label, rating) in ratingLabels" :key="rating">
+              <dt>{{ label }}</dt>
+              <dd>{{ ratedCount(rating) }}</dd>
+            </div>
+          </dl>
+          <p class="muted">
+            跳过 {{ session.score.skipped }} 题 · 未提交 {{ session.score.pending }} 题 · 待自评
+            {{ awaiting }} 题
+          </p>
+        </template>
+        <template v-else>
+          <dl class="score">
+            <div>
+              <dt>正确率</dt>
+              <dd>{{ session.score.percent === null ? "暂无" : session.score.percent + "%" }}</dd>
+            </div>
+            <div>
+              <dt>已判分</dt>
+              <dd>{{ session.score.graded }}</dd>
+            </div>
+            <div>
+              <dt>答对</dt>
+              <dd>{{ session.score.correct }}</dd>
+            </div>
+          </dl>
+          <p class="muted">
+            跳过 {{ session.score.skipped }} 题 · 未作答 {{ session.score.pending }} 题 · 无标准答案已作答
+            {{ session.score.ungraded }} 题
+          </p>
+        </template>
         <ol class="review">
           <li v-for="i in session.items" :key="i.position">
             <button class="text-button" @click="step(i.position)">{{ i.stem }}</button
-            ><small>{{ outcomeLabels[i.outcome] }}</small>
+            ><small>{{
+              i.written?.rating ? ratingLabels[i.written.rating] : outcomeLabels[i.outcome]
+            }}</small>
           </li>
         </ol>
       </section>
       <article v-else-if="item" class="practice-card">
         <p class="muted">第 {{ item.position }} / {{ session.items.length }} 题</p>
         <h2 id="practice-stem">{{ item.stem }}</h2>
+        <ShortAnswerEditor
+          v-if="item.written && item.outcome === 'PENDING' && !session.finished"
+          :key="item.position"
+          ref="editor"
+          :written="item.written"
+          :endpoint="endpoint + '/items/' + item.position"
+          :disabled="busy"
+          @submit="writtenAction($event ? 'skip' : 'submit')"
+          @reload="load"
+        />
+        <div v-else-if="item.written" class="written-review">
+          <strong>我的回答</strong>
+          <p>{{ item.written.text || "未填写" }}</p>
+          <template v-if="item.feedback">
+            <strong>参考答案</strong>
+            <p>{{ item.feedback.reference || "原题未提供参考答案" }}</p>
+            <template v-if="item.feedback.explanation"
+              ><strong>解析</strong>
+              <p>{{ item.feedback.explanation }}</p></template
+            >
+          </template>
+          <fieldset v-if="item.outcome === 'REVEALED' && !session.finished" class="ratings">
+            <legend>你掌握到什么程度？</legend>
+            <button
+              v-for="(label, rating) in ratingLabels"
+              :key="rating"
+              class="button secondary"
+              :disabled="busy"
+              @click="writtenAction('rating', rating)"
+            >
+              {{ label }}
+            </button>
+          </fieldset>
+          <p v-else class="muted">
+            {{
+              item.written.rating
+                ? "我的自评 · " + ratingLabels[item.written.rating]
+                : outcomeLabels[item.outcome]
+            }}
+          </p>
+        </div>
         <fieldset
+          v-else
           aria-labelledby="practice-stem"
           :disabled="busy || session.finished || item.outcome !== 'PENDING'"
         >
@@ -175,12 +293,12 @@ onBeforeUnmount(() => {
             <span>{{ String.fromCharCode(65 + index) }}. {{ o.text }}</span>
           </label>
         </fieldset>
-        <div v-if="item.outcome === 'PENDING' && !session.finished" class="action-row">
+        <div v-if="!short && item.outcome === 'PENDING' && !session.finished" class="action-row">
           <button class="button primary" :disabled="busy || !choice" @click="submit(false)">提交答案</button>
           <button class="text-button" :disabled="busy" @click="submit(true)">跳过本题</button>
         </div>
-        <template v-else>
-          <div class="feedback" role="status">
+        <template v-else-if="item.outcome !== 'PENDING' || session.finished">
+          <div v-if="!short" class="feedback" role="status">
             <strong>{{ outcomeLabels[item.outcome] }}</strong>
             <template v-if="item.feedback">
               <p>你的选择：{{ optionText(item, item.feedback.selectedId) }}</p>
@@ -199,6 +317,7 @@ onBeforeUnmount(() => {
                     ...bankFilters,
                     from: 'practice',
                     practice: id,
+                    practiceKind: short ? 'SHORT' : undefined,
                     step: String(item.position),
                     page: String(s.pageNo),
                   },
@@ -211,7 +330,11 @@ onBeforeUnmount(() => {
           <button v-if="session.finished" class="button primary" @click="step('summary')">
             查看练习结果
           </button>
-          <button v-else-if="nextPending" class="button primary" @click="step(nextPending.position)">
+          <button
+            v-else-if="nextPending && nextPending.position !== item.position"
+            class="button primary"
+            @click="step(nextPending.position)"
+          >
             下一题
           </button>
         </template>
@@ -224,7 +347,10 @@ onBeforeUnmount(() => {
       @cancel="busy && $event.preventDefault()"
     >
       <h2 id="end-heading">提前结束练习？</h2>
-      <p>剩余 {{ session?.score.pending }} 道未作答题将保留为空，不计入正确率。</p>
+      <p v-if="short">
+        还有 {{ session?.score.pending }} 道未提交、{{ awaiting }} 道待自评。结束后可查看已保存的回答。
+      </p>
+      <p v-else>剩余 {{ session?.score.pending }} 道未作答题将保留为空，不计入正确率。</p>
       <div class="dialog-actions">
         <button class="button secondary" :disabled="busy" autofocus @click="finishDialog?.close()">
           继续作答
@@ -328,5 +454,19 @@ fieldset label.chosen {
 }
 .review small {
   margin-inline-start: 8px;
+}
+.written-review {
+  margin: 1rem 0;
+}
+.written-review p {
+  white-space: pre-wrap;
+  margin: 0.35rem 0 1rem;
+}
+.ratings {
+  display: flex;
+  flex-wrap: wrap;
+}
+.ratings legend {
+  margin-bottom: 0.5rem;
 }
 </style>

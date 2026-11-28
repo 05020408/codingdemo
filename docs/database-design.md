@@ -297,3 +297,9 @@ Sprint 1已含V5的chat_sessions、chat_turns与JSON来源快照，其实际结�
 ### Sprint 2 单选练习（V13）
 
 `practice_sessions` 保存课程、练习 UUID、筛选条件、抽题数量和起止时间。`practice_items` 以课程、练习和题序为主键，唯一关联本次抽到的一道题，通过复合外键固定其不可变版本。每行保存选项 ID、判分状态和提交时间。创建、提交和结束均在课程锁内完成；统计从题目的最终状态计算。课程清理先删除练习及作答，再删除题目版本。
+
+### Sprint 2 简答练习（V14）
+
+`practice_sessions.kind` 区分 SINGLE 和 SHORT，迁移后已有记录默认为 SINGLE。简答作答沿用练习题序和原题版本外键。`practice_items.answer_text` 保存学生输入，提交后冻结。`draft_version` 和 `draft_saved_at` 用于草稿并发校验和保存记录，`submitted_at` 记录提交或跳过时间。
+
+查看答案后状态为 REVEALED，完成自评后为 RATED。`self_rating` 和 `rated_at` 仅在 RATED 状态有值。所有写操作持有课程锁，并在同一事务内检查练习状态、更新题目及判断是否结束。提前结束保留草稿与待评回答，随课程清理一并删除。

@@ -307,3 +307,18 @@ POST turns 增加可选 `summaryVersionId`；缺省不发送摘要，跨课件/�
 | `GET ?page=1` | 每页返回 10 条练习记录，包含时间、总题数、已处理数和结束状态。可凭练习 ID 继续作答或查看结果。 |
 
 有标准答案的已提交题计入 graded，正确率为 correct / graded 四舍五入至整数百分比。零分母返回 null。无标准答案的提交记录为 UNGRADED，跳过为 SKIPPED，提前结束时未作答的题保留 PENDING。
+
+## Sprint 2 简答练习
+
+简答练习使用 `/api/courses/{course}/short-practices`。创建、读取、提前结束和按页读取历史与单选练习使用相同的方法。练习 UUID 固定题目版本，接口校验课程归属及题型。跨题型读取返回 404。
+
+| 操作 | 请求体 | 成功结果 |
+| --- | --- | --- |
+| `PUT /{id}/items/{position}/draft` | `{text,expectedVersion}` | 返回新的 `draftVersion`。初值为 0，可保存空草稿或多行文本，上限 16000 个 UTF-16 单元。 |
+| `PUT /{id}/items/{position}/submit` | 同上，回答须包含非空白字符 | 冻结回答并进入 REVEALED。返回固定版本的参考答案、解析和来源页，等待学生自评。 |
+| `PUT /{id}/items/{position}/rating` | `{rating}` | UNFAMILIAR、PARTIAL、MASTERED 对应不会、部分掌握、已掌握。保存后进入 RATED。 |
+| `PUT /{id}/items/{position}/skip` | `{text,expectedVersion}` | 保留填写内容并标记 SKIPPED，参考答案保持隐藏。 |
+
+未提交时，`written` 包含草稿、版本和有无参考答案的标志。已提交的无答案上传题返回空的 `feedback.reference`，仍接受自评。重复写入同一结果可以重试，陈旧草稿写入不同内容或变更已经保存的评价会返回 409。自动结束要求每道简答题都已自评或跳过。主动结束后，剩余题保持原状态并转为只读。
+
+`GET /api/courses/{course}/practices?page=1` 合并两种练习的历史，每条返回 `kind`。未提交和待自评的题不计入历史的已处理数。简答题的 `score.graded` 为 0，`score.percent` 为 null。结果页按各题的自评等级显示题数。

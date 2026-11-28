@@ -499,6 +499,67 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void shortPracticeResumesDraftAndSelfAssessmentWithPinnedReference() throws Exception {
+    Client c = login(), other = login();
+    String course = course(c), owner = db.queryForObject("SELECT owner_id FROM courses WHERE id=?", String.class, course);
+    String q = questionBank.publish(owner, course, QuestionBank.Kind.SHORT,
+        new QuestionBank.Body("说明握手过程", List.of(), "参考答案甲", "解析甲"),
+        new QuestionBank.Source(QuestionBank.Origin.UPLOAD, key(), null, List.of(), "协议.pdf", "题一"));
+    String base = "/api/courses/" + course, id = key(), url = base + "/short-practices/" + id, item = url + "/items/1/";
+    var first = data(mvc.perform(as(c, body(put(url), Map.of("count", 1)))).andExpect(status().isOk()).andReturn());
+    assertThat(first.toString()).doesNotContain("参考答案甲", "解析甲");
+    mvc.perform(get(base + "/single-practices/" + id).session(c.session())).andExpect(status().isNotFound());
+    mvc.perform(get(url).session(other.session())).andExpect(status().isNotFound());
+    var draft = Map.of("text", "发送 SYN", "expectedVersion", 0);
+    mvc.perform(as(other, body(put(item + "draft"), draft))).andExpect(status().isNotFound());
+    for (int i=0; i<2; i++) mvc.perform(as(c, body(put(item + "draft"), draft)))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.draftVersion").value(1));
+    mvc.perform(as(c, body(put(item + "draft"), Map.of("text","旧窗口", "expectedVersion",0)))).andExpect(status().isConflict());
+    mvc.perform(get(url).session(c.session())).andExpect(jsonPath("$.data.items[0].written.text").value("发送 SYN"))
+        .andExpect(jsonPath("$.data.items[0].feedback").doesNotExist());
+    questionBank.edit(owner, course, q, new QuestionBank.Edit(1, new QuestionBank.Body("新版", List.of(), "参考答案乙", "解析乙")));
+    questionBank.delete(owner, course, q, 2);
+    var rating = Map.of("rating", "PARTIAL");
+    mvc.perform(as(c, body(put(item + "rating"), rating))).andExpect(status().isConflict());
+    mvc.perform(as(c, body(put(item + "submit"), Map.of("expectedVersion",1,"text","  ")))).andExpect(status().isBadRequest());
+    var answer = Map.of("text", "发送 SYN，再确认", "expectedVersion", 1);
+    for (int i=0; i<2; i++) mvc.perform(as(c, body(put(item + "submit"), answer))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.finished").value(false)).andExpect(jsonPath("$.data.items[0].feedback.reference").value("参考答案甲"));
+    mvc.perform(get(url).session(c.session())).andExpect(jsonPath("$.data.items[0].outcome").value("REVEALED"));
+    mvc.perform(get(base + "/practices").session(c.session())).andExpect(jsonPath("$.data[0].completed").value(0));
+    mvc.perform(as(c, body(put(item + "draft"), draft))).andExpect(status().isConflict());
+    for (int i=0; i<2; i++) mvc.perform(as(c, body(put(item + "rating"), rating))).andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.finished").value(true)).andExpect(jsonPath("$.data.items[0].written.rating").value("PARTIAL"))
+        .andExpect(jsonPath("$.data.score.graded").value(0)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(as(c, body(put(item + "rating"), Map.of("rating","MASTERED")))).andExpect(status().isConflict());
+    mvc.perform(get(base + "/single-practices").session(c.session())).andExpect(jsonPath("$.data.length()").value(0));
+    mvc.perform(get(base + "/practices").session(c.session())).andExpect(jsonPath("$.data[0].completed").value(1));
+  }
+
+  @Test
+  void uploadedShortQuestionsKeepUnratedAndSkippedAnswersOnEarlyFinish() throws Exception {
+    Client c = login();
+    String course = course(c), owner = db.queryForObject("SELECT owner_id FROM courses WHERE id=?", String.class, course);
+    for (int i=1; i<=4; i++) questionBank.publish(owner,course,QuestionBank.Kind.SHORT,
+        new QuestionBank.Body("简答 " + i,List.of(),"",""), new QuestionBank.Source(QuestionBank.Origin.UPLOAD,key(),null,List.of(),"题集.pdf","第 " + i + " 题"));
+    String url = "/api/courses/"+course+"/short-practices/"+key(), items = url+"/items/";
+    mvc.perform(as(c,body(put(url),Map.of("count",4,"origin","UPLOAD")))).andExpect(status().isOk());
+    var answer=Map.of("text","我的回答","expectedVersion",0);
+    mvc.perform(as(c,body(put(items+"1/submit"),answer))).andExpect(jsonPath("$.data.items[0].feedback.reference").value(""));
+    mvc.perform(as(c,body(put(items+"1/rating"),Map.of("rating","UNFAMILIAR")))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(items+"2/skip"),answer))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(items+"3/submit"),answer))).andExpect(status().isOk());
+    mvc.perform(as(c,body(put(items+"4/draft"),answer))).andExpect(status().isOk());
+    mvc.perform(as(c,put(url+"/finish"))).andExpect(jsonPath("$.data.finished").value(true))
+        .andExpect(jsonPath("$.data.items[1].outcome").value("SKIPPED"))
+        .andExpect(jsonPath("$.data.items[1].written.text").value("我的回答"))
+        .andExpect(jsonPath("$.data.items[2].outcome").value("REVEALED"))
+        .andExpect(jsonPath("$.data.items[3].written.text").value("我的回答"))
+        .andExpect(jsonPath("$.data.score.pending").value(1)).andExpect(jsonPath("$.data.score.percent").isEmpty());
+    mvc.perform(as(c,body(put(items+"3/rating"),Map.of("rating","MASTERED")))).andExpect(status().isConflict());
+  }
+
+  @Test
   void firstSaveCreatesExactlyOneDocumentPerPpt() throws Exception {
     Client c = login();
     String course = course(c);

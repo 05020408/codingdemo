@@ -2,35 +2,39 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { message, request } from "../api";
-import { practiceEndpoint, type PracticeHistory } from "../practices";
+import { practiceEndpoint, type PracticeKind, type PracticeHistory } from "../practices";
 const props = defineProps<{
   courseId: string;
   origin: string;
   material: string;
   focus: string;
   singleCount: number;
+  shortCount: number;
 }>();
 const router = useRouter(),
   route = useRoute();
 const size = ref(10),
   busy = ref(false),
   error = ref("");
-const limit = computed(() => Math.min(100, props.singleCount));
+const kind = ref<PracticeKind>("SINGLE");
+const available = computed(() => (kind.value === "SINGLE" ? props.singleCount : props.shortCount));
+const label = computed(() => (kind.value === "SINGLE" ? "单选" : "简答"));
+const limit = computed(() => Math.min(100, available.value));
 let retryId = "",
   retryBody = "",
   alive = true;
 watch(
-  [() => props.origin, () => props.material, () => props.focus, limit],
+  [() => props.origin, () => props.material, () => props.focus, kind, limit],
   () => {
     size.value = Math.min(10, limit.value) || 1;
     error.value = "";
   },
   { immediate: true },
 );
-function location(id: string) {
+function location(id: string, mode: PracticeKind) {
   const { qOrigin, qFocus, qMaterial, qPage } = route.query;
   return {
-    path: "/courses/" + props.courseId + "/practices/" + id,
+    path: "/courses/" + props.courseId + (mode === "SHORT" ? "/short-practices/" : "/practices/") + id,
     query: { qOrigin, qFocus, qMaterial, qPage },
   };
 }
@@ -42,16 +46,16 @@ async function start() {
     focus: props.focus,
     count: size.value,
   };
-  const key = JSON.stringify(body);
+  const key = JSON.stringify([kind.value, body]);
   if (key !== retryBody || !retryId) {
     retryId = crypto.randomUUID();
     retryBody = key;
   }
-  const target = location(retryId);
+  const target = location(retryId, kind.value);
   busy.value = true;
   error.value = "";
   try {
-    await request(practiceEndpoint(props.courseId, retryId), "PUT", body);
+    await request(practiceEndpoint(props.courseId, retryId, kind.value), "PUT", body);
     if (alive) await router.push(target);
   } catch (cause) {
     if (alive) error.value = message(cause);
@@ -69,7 +73,9 @@ async function loadHistory(page: number) {
   historyBusy.value = true;
   historyError.value = "";
   try {
-    const rows = await request<PracticeHistory[]>(practiceEndpoint(props.courseId) + "?page=" + page);
+    const rows = await request<PracticeHistory[]>(
+      "/api/courses/" + encodeURIComponent(props.courseId) + "/practices?page=" + page,
+    );
     history.value = page === 1 ? rows : [...history.value, ...rows];
     historyPage.value = page;
     more.value = rows.length === 10;
@@ -89,6 +95,11 @@ onBeforeUnmount(() => {
 <template>
   <div class="practice-launcher">
     <form @submit.prevent="start">
+      <label for="practice-kind">题型</label>
+      <select id="practice-kind" v-model="kind" :disabled="busy">
+        <option value="SINGLE">单选题</option>
+        <option value="SHORT">简答题</option>
+      </select>
       <label for="single-count">练习题数</label>
       <input
         id="single-count"
@@ -100,10 +111,10 @@ onBeforeUnmount(() => {
         :disabled="!limit || busy"
       />
       <button class="button primary" :disabled="!limit || busy">
-        {{ busy ? "准备中…" : "开始单选练习" }}
+        {{ busy ? "准备中…" : "开始" + label + "练习" }}
       </button>
       <small class="muted"
-        >当前范围有 {{ singleCount }} 道单选题<span v-if="singleCount > limit"
+        >当前范围有 {{ available }} 道{{ label }}题<span v-if="available > limit"
           >，每次最多 {{ limit }} 道</span
         ></small
       >
@@ -115,14 +126,14 @@ onBeforeUnmount(() => {
       <p v-if="historyError" class="error" role="alert">
         {{ historyError }} <button class="text-button" @click="loadHistory(historyPage + 1)">重试</button>
       </p>
-      <p v-else-if="!historyBusy && !history.length" class="muted">还没有单选练习记录。</p>
+      <p v-else-if="!historyBusy && !history.length" class="muted">还没有练习记录。</p>
       <ul v-if="history.length">
         <li v-for="h in history" :key="h.id">
           <span
-            >{{ new Date(h.createdAt).toLocaleString("zh-CN") }} · 已处理 {{ h.completed }} /
-            {{ h.total }} 题</span
+            >{{ new Date(h.createdAt).toLocaleString("zh-CN") }} ·
+            {{ h.kind === "SHORT" ? "简答" : "单选" }} · 已处理 {{ h.completed }} / {{ h.total }} 题</span
           >
-          <RouterLink :to="location(h.id)">{{ h.finished ? "查看结果" : "继续练习" }}</RouterLink>
+          <RouterLink :to="location(h.id, h.kind)">{{ h.finished ? "查看结果" : "继续练习" }}</RouterLink>
         </li>
       </ul>
       <button
@@ -149,6 +160,9 @@ li {
 }
 form label {
   margin: 0;
+}
+form select {
+  width: auto;
 }
 form input {
   width: 5rem;

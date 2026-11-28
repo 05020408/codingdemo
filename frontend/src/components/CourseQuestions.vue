@@ -185,6 +185,7 @@ onBeforeUnmount(() => {
       >
     </div>
     <PracticeLauncher v-if="list" :course-id="courseId" :origin="origin" :material="material" :focus="focus"
+      :short-count="loading || error ? 0 : list.total - list.singleCount"
       :single-count="loading || error ? 0 : list.singleCount" />
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="loading" class="state-panel" role="status">正在读取题库…</p>
