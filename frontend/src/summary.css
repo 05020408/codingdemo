@@ -199,3 +199,7 @@
   .summary-sidebar .summary-version { display: none; }
   .summary-version-menu { display: block; width: 100%; min-width: 0; min-height: 44px; padding: 8px; background: white; border: 1px solid var(--line); border-radius: 7px; color: var(--ink); font: inherit; }
 }
+
+.summary-prose .summary-check-row { display:flex; flex-wrap:wrap; gap:.4rem 1rem; align-items:baseline; justify-content:space-between; padding:.55rem 0; border-bottom:1px solid var(--line); }
+.summary-check-row > span:first-child { flex:1 1 15rem; }
+.summary-check-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem; font-size:.85rem; }

@@ -151,6 +151,7 @@ class SummaryIntegrationTest {
                                 List.of(invalid.get() ? "fabricated" : source))),
                         "reviewChecklist",
                         List.of("理解协作与反馈的联系"),
+                        "checklistSources", Map.of("理解协作与反馈的联系",List.of(source)),
                         "limitations",
                         "只依据提供文字整理。");
             if ("OUTLINE".equals(input.path("stage").asText())) {
@@ -717,6 +718,26 @@ class SummaryIntegrationTest {
                 material))
         .isZero();
     assertThatThrownBy(() -> service.version(owner, v.id())).isInstanceOf(ApiException.class);
+  }
+
+  @Test
+  void checklistCreatesOneFocusWithCandidateAndSupportsLegacyMarkdown() throws Exception {
+    var v = generate();
+    var session = auth(owner);
+    var token = json.readTree(mvc.perform(get("/api/auth/csrf").session(session)).andReturn()
+        .getResponse().getContentAsByteArray()).path("data");
+    String base = "/api/summary-versions/" + v.id() + "/checklist";
+    mvc.perform(get(base).session(session)).andExpect(jsonPath("$.data[0].pages[0]").value(1));
+    for (int i=0;i<2;i++) mvc.perform(put(base+"/0/focus").session(session)
+        .header(token.path("headerName").asText(),token.path("token").asText())).andExpect(status().isOk());
+    var ids = db.queryForList("SELECT id FROM focus_items WHERE summary_version_id=?",String.class,v.id());
+    assertThat(ids).hasSize(1);
+    assertThat(db.queryForObject("SELECT decision FROM focus_slide_links WHERE focus_id=? AND slide_id=?",
+        String.class,ids.get(0),first)).isEqualTo("CANDIDATE");
+    mvc.perform(get(base).session(auth(id()))).andExpect(status().isNotFound());
+    db.update("UPDATE material_summary_versions SET checklist_sources=NULL WHERE id=?", v.id());
+    mvc.perform(get(base).session(session)).andExpect(jsonPath("$.data[0].pages").isEmpty())
+        .andExpect(jsonPath("$.data[0].focusId").value(ids.get(0)));
   }
 
   @Test

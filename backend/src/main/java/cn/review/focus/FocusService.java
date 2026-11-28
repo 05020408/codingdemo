@@ -54,7 +54,7 @@ public class FocusService {
   Row row(String owner, String id, boolean deleted) {
     var rows =
         db.query(
-            "SELECT f.* FROM focus_items f JOIN courses c ON c.id=f.course_id WHERE f.id=? AND"
+            "SELECT f.*,v.material_id AS summary_material FROM focus_items f LEFT JOIN material_summary_versions v ON v.id=f.summary_version_id JOIN courses c ON c.id=f.course_id WHERE f.id=? AND"
                 + " c.owner_id=? AND c.status='ACTIVE'"
                 + (deleted ? "" : " AND f.deleted_at IS NULL"),
             (rs, n) ->
@@ -74,11 +74,44 @@ public class FocusService {
                     rs.getString("error_code"),
                     rs.getString("error_message"),
                     rs.getTimestamp("created_at").toInstant(),
-                    rs.getTimestamp("updated_at").toInstant()),
+                    rs.getTimestamp("updated_at").toInstant(), rs.getString("summary_material")),
             id,
             owner);
     if (rows.isEmpty()) throw ApiException.missing();
     return rows.get(0);
+  }
+
+  List<SearchCatalog.Scope> scope(String owner, Row row) {
+    var all = catalog.scope(owner, row.courseId());
+    return row.summaryMaterial() == null ? all : all.stream()
+        .filter(s -> s.materialId().equals(row.summaryMaterial())).toList();
+  }
+
+  // Caller holds the course lock and verified the summary version and source snapshot.
+  public String addSummaryItem(String owner, String course, String material, String version, int item,
+      String content, List<String> sourceIds) {
+    var prior = db.queryForList("SELECT id FROM focus_items WHERE summary_version_id=? AND summary_item_no=? AND deleted_at IS NULL",
+        String.class, version, item);
+    if (!prior.isEmpty()) return prior.get(0);
+    String id = insert(course, ApiException.text(content, "重点内容", 1, 2000), content);
+    db.update("UPDATE focus_items SET summary_version_id=?,summary_item_no=? WHERE id=?", version, item, id);
+    var focus = row(owner, id, false);
+    int linked = 0;
+    for (String slide : sourceIds) {
+      var candidates = db.query("""
+          SELECT s.id,m.id,m.display_name,s.page_no,s.title,LEFT(s.text_content,700),s.text_revision
+          FROM slides s JOIN materials m ON m.id=s.material_id WHERE s.id=? AND m.id=? AND m.course_id=?
+          AND s.deleted_at IS NULL AND s.text_revision IS NOT NULL AND m.status='ACTIVE'
+          """, (rs,n) -> new SearchCatalog.Candidate(rs.getString(1),rs.getString(2),rs.getString(3),
+              rs.getInt(4),rs.getString(5),rs.getString(6),rs.getLong(7),false), slide,material,course);
+      if (!candidates.isEmpty()) {
+        var page = candidates.get(0);
+        saveLink(focus, page, "AUTO", "CANDIDATE", null, page.evidenceText(), "摘要清单引用的原页");
+        linked++;
+      }
+    }
+    if (linked > 0) db.update("UPDATE focus_items SET match_status='MATCHED',locate_method='SUMMARY' WHERE id=?", id);
+    return id;
   }
 
   Row lock(String owner, String id) {
@@ -96,7 +129,7 @@ public class FocusService {
     String status = row.matchStatus();
     if (!List.of("RUNNING", "NEVER", "FAILED").contains(status)
         && row.scope() != null
-        && !catalog.current(owner, row.courseId(), scopes(row.scope()))) status = "NEEDS_REVIEW";
+        && !scope(owner, row).equals(scopes(row.scope()))) status = "NEEDS_REVIEW";
     return new View(
         row.id(),
         row.courseId(),
@@ -114,7 +147,7 @@ public class FocusService {
         row.errorCode(),
         row.errorMessage(),
         row.createdAt(),
-        row.updatedAt());
+        row.updatedAt(), row.summaryMaterial());
   }
 
   List<SearchCatalog.Scope> scopes(String value) {
@@ -295,7 +328,7 @@ public class FocusService {
           db.update("DELETE FROM focus_slide_links WHERE focus_id=?", id);
           db.update(
               "UPDATE focus_items SET"
-                  + " content='',original_input=NULL,last_scope=NULL,locate_warnings=NULL,error_code=NULL,error_message=NULL,deleted_at=CURRENT_TIMESTAMP(3),row_version=row_version+1"
+                  + " content='',original_input=NULL,summary_version_id=NULL,summary_item_no=NULL,last_scope=NULL,locate_warnings=NULL,error_code=NULL,error_message=NULL,deleted_at=CURRENT_TIMESTAMP(3),row_version=row_version+1"
                   + " WHERE id=?",
               id);
           return new Id(id);
@@ -324,7 +357,7 @@ public class FocusService {
             if (!existing.isEmpty())
               return new LocateResult(row.job(), String.valueOf(existing.get(0).get("status")));
           }
-          var scopes = catalog.scope(owner, row.courseId());
+          var scopes = scope(owner, row);
           if (scopes.isEmpty())
             throw new ApiException(409, "PROCESSING_NOT_READY", "还没有可检索课件，请先上传并等待文字提取和索引完成");
           String job = UUID.randomUUID().toString();
@@ -566,7 +599,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt, String summaryMaterial) {}
 
   public record View(
       String id,
@@ -583,7 +616,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt) {}
+      Instant updatedAt, String summaryMaterial) {}
 
   public record Page(List<View> items, int page, int size, long total) {}
 

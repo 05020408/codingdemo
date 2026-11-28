@@ -179,6 +179,7 @@ public class SummaryWorker {
       for (var p : parts) {
         SummaryContent.Document doc = s.decode(p.get("result"), new TypeReference<>() {});
         docs.add(doc);
+        doc.checklistSources().values().forEach(allowed::addAll);
         doc.sections().forEach(sec -> allowed.addAll(sec.slideIds()));
       }
       input = Map.of("parts", docs, "instruction", "综合所有部分重新组织文章，消除重复和衔接断裂，保留各主题关键条件与原始来源");
@@ -227,9 +228,9 @@ public class SummaryWorker {
           if (fin) {
             s.db.update(
                 "UPDATE material_summary_versions SET"
-                    + " status='SUCCEEDED',markdown=?,error_code=NULL,error_message=NULL,updated_at=CURRENT_TIMESTAMP(3)"
+                    + " status='SUCCEEDED',markdown=?,checklist_sources=?,error_code=NULL,error_message=NULL,updated_at=CURRENT_TIMESTAMP(3)"
                     + " WHERE id=?",
-                markdown,
+                markdown, s.encode(doc.checklistSources()),
                 c.version());
             s.db.update(
                 "UPDATE material_summaries SET current_version_id=?,row_version=row_version+1 WHERE"

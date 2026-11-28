@@ -30,6 +30,7 @@ final class ThematicSummary {
       var parts = documents(c.version(), "PART");
       var allowed = new HashSet<String>();
       parts.forEach(p -> p.sections().forEach(t -> allowed.addAll(t.slideIds())));
+      parts.forEach(p -> p.checklistSources().values().forEach(allowed::addAll));
       doc = s.ai.complete(c.owner(), c.course(), c.job(), "SUMMARY_OUTLINE",
           SummaryContent.PROMPT + " 本次只建立整篇摘要提纲：sections按知识逻辑排序，heading是最终主题标题，body只写该主题的写作要点，不撰写完整正文。用少量互不重复的主线合并相近知识，避免一个概念单列一个主题。overview写整体概述，reviewChecklist写复习清单，统一术语，保留每个主题真实来源。",
           Map.of("stage", "OUTLINE", "parts", parts), () -> worker.cancelled(c),
@@ -53,7 +54,7 @@ final class ThematicSummary {
         if (topics.size() != outline.sections().size())
           throw new ApiException(409, "SUMMARY_INCOMPLETE", "主题正文尚未全部完成");
         doc = new SummaryContent.Document(outline.title(), outline.overview(),
-            topics.stream().flatMap(t -> t.sections().stream()).toList(), outline.reviewChecklist(), outline.limitations());
+            topics.stream().flatMap(t -> t.sections().stream()).toList(), outline.reviewChecklist(), outline.limitations(), outline.checklistSources());
         List<SummaryContent.Page> pages = s.decode(version.get("source_snapshot"), new TypeReference<>() {});
         markdown = SummaryContent.markdown(doc, pages, c.material(), ((Number)version.get("empty_pages")).intValue());
       } else throw new ApiException(409, "SUMMARY_INVALID_PHASE", "摘要步骤不可识别，未发布结果");
@@ -72,7 +73,7 @@ final class ThematicSummary {
       s.db.update("UPDATE async_jobs SET status='SUCCEEDED',finished_at=CURRENT_TIMESTAMP(3),lease_until=NULL WHERE id=?", c.job());
       s.db.update("UPDATE job_attempts SET outcome='SUCCEEDED',finished_at=CURRENT_TIMESTAMP(3) WHERE job_id=? AND lease_token=?", c.job(), c.token());
       if (body != null) {
-        s.db.update("UPDATE material_summary_versions SET status='SUCCEEDED',markdown=?,error_code=NULL,error_message=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?", body, c.version());
+        s.db.update("UPDATE material_summary_versions SET status='SUCCEEDED',markdown=?,checklist_sources=?,error_code=NULL,error_message=NULL,updated_at=CURRENT_TIMESTAMP(3) WHERE id=?", body, s.encode(result.checklistSources()), c.version());
         s.db.update("UPDATE material_summaries SET current_version_id=?,row_version=row_version+1 WHERE material_id=? AND row_version=?", c.version(), c.material(), version.get("base_head_version"));
       } else s.queueNext(c.owner(), c.course(), c.version());
     });

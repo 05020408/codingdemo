@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, computed, onBeforeUnmount, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { ApiError, message, request } from "../api";
 import type { SummaryState, SummaryVersion } from "../summary";
@@ -24,6 +24,41 @@ const version = computed(
     state.value?.versions.find((v) => v.id === chosen.value) ??
     (state.value?.current?.id === chosen.value ? state.value.current : null),
 );
+interface Entry { index: number; text: string; pages: number[]; focusId: string | null }
+const entries = ref<Entry[]>([]), adding = ref<number | null>(null), checklistError = ref("");
+let checklistRun = 0;
+async function loadChecklist() {
+  const run = ++checklistRun;
+  const v = version.value;
+  entries.value = []; checklistError.value = "";
+  if (!v || v.status !== "SUCCEEDED") return;
+  try {
+    const data = await request<Entry[]>('/api/summary-versions/' + v.id + '/checklist');
+    if (run !== checklistRun) return;
+    entries.value = data;
+    await nextTick();
+    if (/^#check-\d+$/.test(route.hash)) document.getElementById(route.hash.slice(1))?.scrollIntoView({block:"center"});
+  } catch (e) { if (run === checklistRun) checklistError.value = message(e); }
+}
+watch(() => [version.value?.id,version.value?.status], loadChecklist);
+function sourceLink(path: string, index?: number) {
+  if (!version.value || !path.startsWith('/materials/' + id.value + '/read?')) return path;
+  const query = new URLSearchParams();
+  for (const [key,value] of Object.entries(route.query)) if (typeof value === "string") query.set(key,value);
+  query.set("page",new URLSearchParams(path.split("?")[1]).get("page") || "1");
+  query.set("summaryVersion",version.value.id);
+  if (index !== undefined) query.set("check",String(index)); else query.delete("check");
+  return path.split("?")[0] + "?" + query;
+}
+async function addFocus(index: number) {
+  const v = version.value;
+  if (!v || adding.value !== null) return;
+  adding.value = index; checklistError.value = "";
+  try {
+    const result = await request<{id:string}>('/api/summary-versions/' + v.id + '/checklist/' + index + '/focus', 'PUT');
+    if (version.value?.id === v.id && entries.value[index]) entries.value[index]!.focusId = result.id;
+  } catch(e) { checklistError.value = message(e); } finally { adding.value = null; }
+}
 const active = computed(() =>
   state.value?.versions.find((v) => ["QUEUED", "RUNNING"].includes(v.status)),
 );
@@ -78,7 +113,7 @@ async function load() {
         chosen.value === oldCurrent &&
         data.current?.id !== oldCurrent)
     )
-      chosen.value = data.current?.id ?? data.versions[0]?.id ?? "";
+      chosen.value = data.versions.find(v => v.id === route.query.summaryVersion)?.id ?? data.current?.id ?? data.versions[0]?.id ?? "";
   } catch (cause) {
     if (!disposed && token === epoch) error.value = message(cause);
   } finally {
@@ -392,8 +427,18 @@ onBeforeUnmount(() => {
                 <p class="summary-preview-label">排版预览</p></template
               >
               <MarkdownDocument
-                :content="editing ? draft : version.markdown || ''"
-              />
+                :content="editing ? draft : version.markdown || ''" :source-link="sourceLink"
+              >
+                <template v-if="!editing" #checklist="{index, text}">
+                  <span v-if="entries[index]?.text === text" class="summary-check-actions">
+                    <RouterLink v-for="page in entries[index]!.pages" :key="page"
+                      :to="sourceLink('/materials/' + id + '/read?page=' + page,index)">第 {{page}} 页</RouterLink>
+                    <RouterLink v-if="entries[index]!.focusId" :to="{path:'/courses/' + state.courseId,query:{tab:'focus',focus:entries[index]!.focusId}}">已加入 · 查看重点</RouterLink>
+                    <button v-else class="text-button" :disabled="adding !== null" @click="addFocus(index)">{{adding === index ? '加入中…' : '加入重点'}}</button>
+                  </span>
+                </template>
+              </MarkdownDocument>
+              <p v-if="checklistError" role="alert" class="error">{{checklistError}} <button class="text-button" @click="loadChecklist">刷新清单</button></p>
             </template>
             <div v-else class="summary-empty">
               <h2>{{ summaryStatus[version.status] }}</h2>

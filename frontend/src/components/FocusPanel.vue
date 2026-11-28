@@ -13,6 +13,7 @@ import { focusNoteTargets, type FocusPageLink } from "../noteClips";
 import FocusQuiz from "./FocusQuiz.vue";
 import AppIcon from "./AppIcon.vue";
 interface Focus {
+  summaryMaterial?: string;
   id: string;
   courseId: string;
   content: string;
@@ -591,7 +592,7 @@ onBeforeUnmount(() => {
         </details>
         <div class="locate-panel">
           <div>
-            <strong>在课件中定位</strong>
+            <strong>{{selected.summaryMaterial ? "在本课件中定位" : "在课件中定位"}}</strong>
           </div>
           <button
             class="button primary"
@@ -628,7 +629,7 @@ onBeforeUnmount(() => {
             {{
               selected.method === "AI_RERANK"
                 ? "DeepSeek 辅助判断"
-                : "关键词检索"
+                : selected.method === "SUMMARY" ? "摘要来源页" : "关键词检索"
             }}</span
           >
           <span v-if="confirmedCount"> · {{ confirmedCount }} 个位置已确认</span>

@@ -240,7 +240,7 @@ public class FocusWorker {
         || !Objects.equals(row.job(), claim.id())
         || row.revision() != claim.snapshot().revision())
       throw new ApiException(409, "JOB_CANCELLED", "任务已取消，旧结果不会覆盖新内容");
-    if (!service.catalog.current(claim.owner(), claim.course(), claim.snapshot().scope()))
+    if (!service.scope(claim.owner(), row).equals(claim.snapshot().scope()))
       throw new ApiException(409, "SOURCE_CHANGED", "课件内容或检索范围已更新，请重新定位");
     return row;
   }

@@ -2,7 +2,7 @@ import { defineComponent, h, type VNodeChild } from "vue";
 import { RouterLink } from "vue-router";
 
 // Build text nodes, never HTML. Only our source-page paths and explicit HTTPS links are active.
-function inline(text: string): VNodeChild[] {
+function inline(text: string, sourceLink: (path: string) => string): VNodeChild[] {
   const tokens = text.split(
     /(\[[^\]\n]+\]\([^\s)]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`)/g,
   );
@@ -10,7 +10,7 @@ function inline(text: string): VNodeChild[] {
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       if (/^\/materials\/[a-zA-Z0-9-]+\/read\?page=[1-9][0-9]*$/.test(link[2]!))
-        return h(RouterLink, { to: link[2] }, () => link[1]);
+        return h(RouterLink, { to: sourceLink(link[2]!) }, () => link[1]);
       if (/^https:\/\/[^\s<>"'\\]+$/.test(link[2]!))
         return h(
           "a",
@@ -28,9 +28,11 @@ function inline(text: string): VNodeChild[] {
 }
 export default defineComponent({
   name: "MarkdownDocument",
-  props: { content: { type: String, required: true } },
-  setup(props) {
+  props: { content: { type: String, required: true }, sourceLink: { type: Function as import("vue").PropType<(path: string) => string>, default: (path: string) => path } },
+  setup(props, {slots}) {
     return () => {
+      const renderInline = (value: string) => inline(value,props.sourceLink);
+      let checklist = false, index = 0;
       const nodes: VNodeChild[] = [],
         lines = props.content.replace(/\r/g, "").split("\n");
       let paragraph: string[] = [],
@@ -38,7 +40,7 @@ export default defineComponent({
         code: string[] | null = null;
       const flush = () => {
         if (paragraph.length) {
-          nodes.push(h("p", inline(paragraph.join("\n"))));
+          nodes.push(h("p", renderInline(paragraph.join("\n"))));
           paragraph = [];
         }
         if (list.length) {
@@ -63,12 +65,19 @@ export default defineComponent({
           item = line.match(/^\s*(?:[-*]|\d+\.)\s+(.+)$/);
         if (heading) {
           flush();
+          checklist = heading[2]!.trim() === "复习清单";
           nodes.push(
-            h(`h${Math.min(heading[1]!.length + 1, 6)}`, inline(heading[2]!)),
+            h(`h${Math.min(heading[1]!.length + 1, 6)}`, renderInline(heading[2]!)),
           );
         } else if (item) {
           if (paragraph.length) flush();
-          list.push(h("li", inline(item[1]!)));
+          const children = renderInline(item[1]!);
+          if (checklist && slots.checklist) {
+            const number = index++;
+            list.push(h("li", {id: "check-" + number, class: "summary-check-row"}, [
+              h("span", children), ...slots.checklist({ index: number, text: item[1]!.trim() })
+            ]));
+          } else list.push(h("li", children));
         } else if (!line.trim()) flush();
         else {
           if (list.length) flush();

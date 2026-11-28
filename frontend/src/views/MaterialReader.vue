@@ -34,7 +34,12 @@ const focusId = computed(() => typeof route.query.focus === "string" ? route.que
 const selected = computed(() => slides.value.find(s => s.pageNo === page.value));
 const returnToNotes = computed(() => route.query.from === "notes" && !focusId.value);
 const returnToPractice = computed(() => route.query.from === "practice" && typeof route.query.practice === "string");
-const returnLocation = computed(() => returnToPractice.value ? {
+const summaryReturn = computed(() => {
+  const {summaryVersion,check,...query} = route.query;
+  if (typeof summaryVersion !== "string") return null;
+  return {path: `/materials/${id}/summary`, query:{...query,summaryVersion}, hash:typeof check === "string" && /^\d+$/.test(check) ? "#check-"+check : ""};
+});
+const returnLocation = computed(() => summaryReturn.value ?? (returnToPractice.value ? {
   path: `/courses/${material.value?.courseId}/${route.query.practiceKind === "SHORT" ? "short-practices" : "practices"}/${encodeURIComponent(String(route.query.practice))}`,
   query: { step: route.query.step, book:route.query.book, wrongPage:route.query.wrongPage, wrongId:route.query.wrongId, qPage: route.query.qPage, qOrigin: route.query.qOrigin,
     qFocus: route.query.qFocus, qMaterial: route.query.qMaterial },
@@ -47,7 +52,7 @@ const returnLocation = computed(() => returnToPractice.value ? {
     : route.query.from === "questions" ? { tab: "questions", book: route.query.book, qId: route.query.qId, qPage: route.query.qPage,
         qOrigin: route.query.qOrigin, qFocus: route.query.qFocus, qMaterial: route.query.qMaterial }
     : route.query.from === "history" ? { tab: "chat", chat: route.query.chat } : { tab: "materials" },
-}));
+})));
 let disposed = false, generation = 0, saveChain = Promise.resolve();
 
 async function loadFocus() {
@@ -240,7 +245,7 @@ onBeforeUnmount(() => { compactLayout.removeEventListener("change", syncLayout);
     <template v-else-if="material">
       <header class="reader-heading">
         <div class="reader-title">
-          <RouterLink class="button secondary reader-back-button" :to="returnLocation" :title="courseName ? `返回课程：${courseName}` : undefined"><AppIcon name="previous" :size="17" />{{ returnToPractice ? (route.query.practiceKind === "SHORT" ? "返回简答练习" : "返回单选练习") : focusId ? "返回重点与定位结果" : returnToNotes ? "返回课程笔记" : route.query.from === 'questions' ? (route.query.book === 'favorites' ? "返回我的收藏" : "返回课程题库") : route.query.from === 'history' ? "返回答疑记录" : "返回课程" }}</RouterLink>
+          <RouterLink class="button secondary reader-back-button" :to="returnLocation" :title="courseName ? `返回课程：${courseName}` : undefined"><AppIcon name="previous" :size="17" />{{ summaryReturn ? "返回摘要" : returnToPractice ? (route.query.practiceKind === "SHORT" ? "返回简答练习" : "返回单选练习") : focusId ? "返回重点与定位结果" : returnToNotes ? "返回课程笔记" : route.query.from === 'questions' ? (route.query.book === 'favorites' ? "返回我的收藏" : "返回课程题库") : route.query.from === 'history' ? "返回答疑记录" : "返回课程" }}</RouterLink>
           <div class="reader-title-line"><h1 :title="material.displayName">{{ material.displayName }}</h1><span class="reader-file-type">PPTX · {{ material.slideCount }} 页</span></div>
         </div>
         <div class="reader-view-actions">
