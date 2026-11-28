@@ -5,7 +5,7 @@ import AppIcon from "./AppIcon.vue";
 
 interface Progress {
   focus: { total: number; confirmed: number; candidateOnly: number; mastered: number };
-  practice: { graded: number; correct: number; ungraded: number; shortSubmitted: number; shortRated: number };
+  practice: { graded: number; correct: number; ungraded: number; shortSubmitted: number; shortRated: number; toReview: number; shortToReview: number };
 }
 const props = defineProps<{ courseId: string }>();
 const data = ref<Progress>(), loading = ref(true), error = ref("");
@@ -51,12 +51,13 @@ onBeforeUnmount(() => { active = false; });
         <p v-else>还没有复习重点。添加后可查看定位和掌握情况。</p>
       </section>
       <section class="sheet practice" aria-labelledby="practice-progress-title">
-        <header><h3 id="practice-progress-title">练习进展</h3><RouterLink :to="{query: {tab: 'questions'}}">进入习题 →</RouterLink></header>
+        <header><h3 id="practice-progress-title">练习进展</h3><RouterLink v-if="data.practice.toReview" :to="{query: {tab: 'questions', book: 'mistakes'}}">去复习这 {{ data.practice.toReview }} 道错题 →</RouterLink>
+          <RouterLink v-else :to="{query: {tab: 'questions'}}">进入习题 →</RouterLink></header>
         <div class="measure"><span>单选正确率</span><strong>{{ accuracy }}</strong></div>
         <progress v-if="data.practice.graded" aria-label="单选正确率" :value="data.practice.correct" :max="data.practice.graded" />
         <p>答对 {{ data.practice.correct }} 次 / 已判分 {{ data.practice.graded }} 次<span v-if="data.practice.ungraded"> · 无标准答案 {{ data.practice.ungraded }} 次</span></p>
         <div class="measure"><span>简答自评</span><strong>{{ data.practice.shortRated }} / {{ data.practice.shortSubmitted }} 次</strong></div>
-        <p>已自评 / 已提交简答</p>
+        <p>已自评 / 已提交简答<span v-if="data.practice.shortToReview"> · 仍需巩固 {{ data.practice.shortToReview }} 道简答题</span></p>
       </section>
     </div>
   </section>

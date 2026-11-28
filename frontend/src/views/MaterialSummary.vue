@@ -198,7 +198,7 @@ onBeforeUnmount(() => {
           <p class="summary-eyebrow">课件核心摘要</p>
           <h1>{{ state.materialName }}</h1>
         </div>
-        <RouterLink class="button secondary" :to="`/materials/${id}/read`"
+        <RouterLink class="button secondary" :to="{ path: `/materials/${id}/read`, query: route.query }"
           >阅读课件 →</RouterLink
         >
       </header>

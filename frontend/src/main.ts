@@ -1,6 +1,7 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { createRouter, createWebHistory } from "vue-router";
+import { loginDestination } from "./loginNavigation";
 import App from "./App.vue";
 import Login from "./views/Login.vue";
 import Courses from "./views/Courses.vue";
@@ -41,12 +42,13 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuth();
   await auth.restore();
-  if (!auth.user && to.path !== "/login") return "/login";
-  if (auth.user && to.path === "/login") return "/";
+  if (!auth.user && to.path !== "/login") return { path: "/login", query: { next: to.fullPath } };
+  if (auth.user && to.path === "/login") return loginDestination(router, to.query.next);
 });
 app.use(router);
 window.addEventListener("review-session-expired", () => {
   useAuth().user = null;
-  void router.replace("/login");
+  const current = router.currentRoute.value;
+  if (current.path !== "/login") void router.replace({ path: "/login", query: { next: current.fullPath } });
 });
 app.mount("#app");

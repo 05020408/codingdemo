@@ -43,11 +43,11 @@ const editor = ref<QuestionDetail>(),
   deleting = ref(false),
   deleteError = ref("");
 const importing = ref(false);
-async function imported(count: number) {
+async function imported(count: number, skipped: number) {
   importing.value = false;
-  notice.value = "已导入 " + count + " 道习题。";
+  notice.value = "已导入 " + count + " 道习题" + (skipped ? "，跳过 " + skipped + " 道重复题。" : "。");
   await nextTick();
-  await router.replace({query:{tab:"questions",qOrigin:"UPLOAD"}});
+  if (count > 0) await router.replace({query:{tab:"questions",qOrigin:"UPLOAD"}});
   await load();
 }
 let listRun = 0,

@@ -408,6 +408,21 @@ class MaterialIntegrationTest {
         assertThat(d.path("filePosition").asText()).contains("第 6 段");
       }
     }
+    mvc.perform(as(c,multipart(base+"preview").file(file)))
+        .andExpect(jsonPath("$.data.existingFragments.length()").value(1))
+        .andExpect(jsonPath("$.data.existingFragments[0]").value(1));
+    var normalized = Map.of("fragment",2,"kind","SHORT","body",
+        new QuestionBank.Body("　修正后的窗口题　",List.of(),"另一种答案",""));
+    mvc.perform(as(c,multipart(base+key()+"/confirm").file(file).file(importPart(digest,List.of(one,normalized)))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(0))
+        .andExpect(jsonPath("$.data.skipped").value(2));
+    mvc.perform(as(c,body(post(base+"duplicates"),List.of(normalized))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data[0]").value(0));
+    var override = Map.of("fragment",1,"kind","SINGLE","body",body1,"keepDuplicate",true);
+    mvc.perform(as(c,multipart(base+key()+"/confirm").file(file).file(importPart(digest,List.of(override,one)))))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.count").value(1))
+        .andExpect(jsonPath("$.data.skipped").value(1));
+    mvc.perform(get(root+"/questions").session(c.session())).andExpect(jsonPath("$.data.total").value(3));
   }
 
   MockMultipartFile importPart(String digest,List<?> items) throws Exception {
@@ -902,6 +917,7 @@ class MaterialIntegrationTest {
     for(int i=0;i<2;i++) mvc.perform(as(c,body(put(detail+"/dismissal"),Map.of("expectedCount",2)))).andExpect(status().isNoContent());
     mvc.perform(as(c,body(put(first+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.items[0].feedback.explanation").value("旧解析"));
     mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(get(root+"/progress").session(c.session())).andExpect(jsonPath("$.data.practice.toReview").value(0));
     mvc.perform(as(c,body(put(base+key()),target))).andExpect(status().isUnprocessableEntity());
     mvc.perform(as(c,body(put(second),target))).andExpect(status().isOk());
     String fourth=base+key();
@@ -1000,6 +1016,9 @@ class MaterialIntegrationTest {
         .andExpect(jsonPath("$.data.score.pending").value(1)).andExpect(jsonPath("$.data.score.percent").isEmpty());
     mvc.perform(get("/api/courses/"+course+"/mistakes").session(c.session())).andExpect(jsonPath("$.data.total").value(1))
         .andExpect(jsonPath("$.data.shortCount").value(1)).andExpect(jsonPath("$.data.items[0].wrongCount").value(1));
+    mvc.perform(get("/api/courses/"+course+"/progress").session(c.session()))
+        .andExpect(jsonPath("$.data.practice.toReview").value(1))
+        .andExpect(jsonPath("$.data.practice.shortToReview").value(1));
     mvc.perform(as(c,body(put(items+"3/rating"),Map.of("rating","MASTERED")))).andExpect(status().isConflict());
   }
 

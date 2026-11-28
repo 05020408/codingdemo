@@ -18,14 +18,14 @@ const router = useRouter(),
 const size = ref(10),
   busy = ref(false),
   error = ref("");
-const kind = ref<PracticeKind>((props.mistakesOnly || props.favoritesOnly) && !props.singleCount && props.shortCount > 0 ? "SHORT" : "SINGLE");
+const kind = ref<PracticeKind>("SINGLE");
 const available = computed(() => (kind.value === "SINGLE" ? props.singleCount : props.shortCount));
 const label = computed(() => (kind.value === "SINGLE" ? "单选" : "简答"));
-watch([() => props.favoritesOnly, () => props.singleCount, () => props.shortCount], () => {
-  if (!props.favoritesOnly || available.value) return;
+watch([() => props.singleCount, () => props.shortCount], () => {
+  if (available.value) return;
   if (props.shortCount) kind.value = "SHORT";
   else if (props.singleCount) kind.value = "SINGLE";
-});
+}, { immediate: true });
 const limit = computed(() => Math.min(100, available.value));
 let retryId = "",
   retryBody = "",
@@ -106,8 +106,8 @@ onBeforeUnmount(() => {
     <form v-if="shortCount || singleCount" @submit.prevent="start">
       <div class="practice-field"><label for="practice-kind">题型</label>
       <select id="practice-kind" v-model="kind" :disabled="busy">
-        <option value="SINGLE">单选题</option>
-        <option value="SHORT">简答题</option>
+        <option value="SINGLE" :disabled="!singleCount">单选题（{{ singleCount }}）</option>
+        <option value="SHORT" :disabled="!shortCount">简答题（{{ shortCount }}）</option>
       </select></div>
       <div class="practice-field"><label for="single-count">练习题数</label>
       <input

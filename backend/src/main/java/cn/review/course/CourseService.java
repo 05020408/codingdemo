@@ -29,7 +29,7 @@ public class CourseService {
         return row.view();
     }
     public record FocusProgress(long total, long confirmed, long candidateOnly, long mastered) {}
-    public record PracticeProgress(long graded, long correct, long ungraded, long shortSubmitted, long shortRated) {}
+    public record PracticeProgress(long graded, long correct, long ungraded, long shortSubmitted, long shortRated, long toReview, long shortToReview) {}
     public record Progress(FocusProgress focus, PracticeProgress practice) {}
 
     @Transactional(readOnly = true)

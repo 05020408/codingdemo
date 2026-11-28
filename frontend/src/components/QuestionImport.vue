@@ -5,13 +5,13 @@ import { message, request } from "../api";
 import type { QuestionBody, QuestionItem } from "../questions";
 
 const props = defineProps<{ courseId: string }>();
-const emit = defineEmits<{ close: []; imported: [count: number] }>();
+const emit = defineEmits<{ close: []; imported: [count: number, skipped: number] }>();
 interface Fragment {
   position: string; original: string; recognized: boolean; warning: string;
   kind: QuestionItem["kind"]; body: QuestionBody;
 }
-interface Preview { fileName: string; digest: string; fragments: Fragment[]; warnings: string[] }
-interface Row { fragment: number; selected: boolean; kind: Fragment["kind"]; body: QuestionBody }
+interface Preview { fileName: string; digest: string; fragments: Fragment[]; warnings: string[]; existingFragments: number[] }
+interface Row { fragment: number; included: boolean | null; keepKey?: string; kind: Fragment["kind"]; body: QuestionBody }
 const dialog = ref<HTMLDialogElement>();
 const file = ref<File>();
 const preview = ref<Preview>();
@@ -19,7 +19,35 @@ const rows = ref<Row[]>([]);
 const current = ref(0), busy = ref(false), error = ref("");
 const row = computed(() => rows.value[current.value]);
 const source = computed(() => row.value && preview.value?.fragments[row.value.fragment]);
-const selected = computed(() => rows.value.filter(r => r.selected));
+function textKey(kind: Fragment["kind"], body: QuestionBody) {
+  const normalize = (text: string) => text.normalize("NFC").replace(/\s+/gu, " ").trim();
+  return JSON.stringify([kind, normalize(body.stem), body.options.map(o => normalize(o.text))]);
+}
+const editedMatches = ref(new Set<string>());
+const checkedEdits = new Set<string>();
+const existingKeys = computed(() => {
+  const data = preview.value;
+  const keys = new Set(editedMatches.value);
+  for (const i of data?.existingFragments ?? []) {
+    const f = data!.fragments[i];
+    keys.add(textKey(f.kind, f.body));
+  }
+  return keys;
+});
+const decisions = computed(() => {
+  const seen = new Set(existingKeys.value);
+  return rows.value.map(r => {
+    const key = textKey(r.kind, r.body);
+    const duplicate = seen.has(key);
+    const recognized = preview.value?.fragments[r.fragment]?.recognized;
+    const selected = duplicate ? r.keepKey === key && r.included === true : (r.included ?? !!recognized);
+    if (selected) seen.add(key);
+    return { duplicate, selected };
+  });
+});
+const duplicateCount = computed(() => decisions.value.filter(d => d.duplicate).length);
+const newCount = computed(() => decisions.value.filter(d => !d.duplicate && d.selected).length);
+const selected = computed(() => rows.value.filter((_, i) => decisions.value[i].selected));
 const base = "/api/courses/" + encodeURIComponent(props.courseId) + "/question-imports";
 let batch = crypto.randomUUID();
 function selectFile(event: Event) {
@@ -46,16 +74,25 @@ async function read() {
   try {
     const form = new FormData(); form.append("file",file.value);
     const data = await request<Preview>(base + "/preview","POST",form);
+    editedMatches.value.clear();
+    checkedEdits.clear();
     preview.value = data;
     rows.value = data.fragments.map((f,i) => ({
-      fragment: i, selected: f.recognized, kind: f.kind,
+      fragment: i, included: null, kind: f.kind,
       body: { ...f.body, options: f.body.options.map((o,n) => ({ id: "option"+n, text:o.text })),
         answer: f.kind === "SHORT" ? f.body.answer : f.body.options.some(o=>o.id===f.body.answer) ? "option"+f.body.options.findIndex(o=>o.id===f.body.answer) : "" }
     }));
-    current.value = Math.max(0,rows.value.findIndex(r=>r.selected));
+    const firstSelected = decisions.value.findIndex(d => d.selected);
+    current.value = firstSelected >= 0 ? firstSelected : Math.max(0, decisions.value.findIndex(d => d.duplicate));
     batch = crypto.randomUUID();
   } catch (e) { error.value = message(e); }
   finally { busy.value = false; }
+}
+function toggleIncluded(event: Event) {
+  const r = row.value;
+  if (!r) return;
+  r.included = (event.target as HTMLInputElement).checked;
+  r.keepKey = r.included && decisions.value[current.value].duplicate ? textKey(r.kind, r.body) : undefined;
 }
 function changeKind() {
   const r = row.value;
@@ -72,7 +109,7 @@ function removeOption(id: string) {
 }
 function insert() {
   if (!row.value) return;
-  rows.value.splice(current.value+1,0,{ fragment:row.value.fragment,selected:true,kind:"SHORT",body:{stem:"",options:[],answer:"",explanation:""} });
+  rows.value.splice(current.value+1,0,{ fragment:row.value.fragment,included:true,kind:"SHORT",body:{stem:"",options:[],answer:"",explanation:""} });
   current.value++;
 }
 function issue(r: Row) {
@@ -84,6 +121,11 @@ function issue(r: Row) {
   }
   return "";
 }
+function finishWithoutImport() {
+  const skipped = duplicateCount.value;
+  preview.value = undefined;
+  emit("imported", 0, skipped);
+}
 async function confirmImport() {
   if (!preview.value || !file.value || busy.value || !selected.value.length) return;
   for (const r of selected.value) {
@@ -92,13 +134,35 @@ async function confirmImport() {
   }
   busy.value=true; error.value="";
   try {
+    const changed = selected.value.filter(r => {
+      const original = preview.value!.fragments[r.fragment];
+      const key = textKey(r.kind, r.body);
+      return key !== textKey(original.kind, original.body) && !existingKeys.value.has(key) && !checkedEdits.has(key);
+    });
+    if (changed.length) {
+      const matches = await request<number[]>(base + "/duplicates", "POST",
+        changed.map(({fragment, kind, body}) => ({fragment, kind, body})));
+      for (const r of changed) checkedEdits.add(textKey(r.kind, r.body));
+      if (matches.length) {
+        for (const i of matches) {
+          const r = changed[i];
+          editedMatches.value.add(textKey(r.kind, r.body));
+          r.included = false;
+        }
+        current.value = rows.value.indexOf(changed[matches[0]]);
+        error.value = "修改后的题目与题库重复，已取消勾选。请核对后继续。";
+        return;
+      }
+    }
     const form = new FormData(); form.append("file",file.value);
     form.append("confirmation", new Blob([JSON.stringify({
-      digest:preview.value.digest, items:selected.value.map(({fragment,kind,body})=>({fragment,kind,body}))
+      digest:preview.value.digest, items:rows.value.flatMap(({fragment,kind,body}, i) =>
+        decisions.value[i].selected ? [{fragment, kind, body, keepDuplicate: decisions.value[i].duplicate}] : [])
     })],{type:"application/json"}));
-    const result=await request<{count:number}>(base+"/"+batch+"/confirm","POST",form);
+    const result=await request<{count:number; skipped:number}>(base+"/"+batch+"/confirm","POST",form);
+    const skipped = decisions.value.filter(d => d.duplicate && !d.selected).length + (result.skipped ?? 0);
     preview.value=undefined;
-    emit("imported",result.count);
+    emit("imported",result.count,skipped);
   } catch (e) { error.value=message(e); }
   finally {busy.value=false;}
 }
@@ -119,9 +183,10 @@ async function confirmImport() {
         <p class="file-label">{{preview.fileName}}</p>
         <details v-if="preview.warnings.length"><summary>文件提示（{{preview.warnings.length}}）</summary>
           <ul><li v-for="w in preview.warnings" :key="w">{{w}}</li></ul></details>
+        <p role="status">待新增 {{newCount}} 道 · 重复 {{duplicateCount}} 道<span v-if="duplicateCount">，重复题默认跳过，可逐题勾选保留。</span></p>
         <div class="import-nav"><button class="button secondary" :disabled="current===0" @click="current--">上一项</button>
           <select v-model="current" aria-label="选择预览项">
-            <option v-for="(r,i) in rows" :key="i" :value="i">{{i+1}} / {{rows.length}} · {{r.selected?"已选":"未选"}} · {{r.body.stem.slice(0,28) || "待补录"}}</option>
+            <option v-for="(r,i) in rows" :key="i" :value="i">{{i+1}} / {{rows.length}} · {{decisions[i].duplicate ? "重复 · " : ""}}{{decisions[i].selected?"已选":"未选"}} · {{r.body.stem.slice(0,28) || "待补录"}}</option>
           </select><button class="button secondary" :disabled="current===rows.length-1" @click="current++">下一项</button></div>
         <div class="review-grid">
           <section><h3>文件原文</h3><p class="muted">{{source.position}}</p>
@@ -129,7 +194,7 @@ async function confirmImport() {
             <button class="text-button" :disabled="rows.length>=300" @click="insert">从这段原文补录一题</button>
           </section>
           <section class="edit-fields">
-            <label class="include"><input type="checkbox" v-model="row.selected"> 导入此题</label>
+            <label class="include"><input type="checkbox" :checked="decisions[current].selected" @change="toggleIncluded"> {{ decisions[current].duplicate ? "仍导入这道重复题" : "导入此题" }}</label>
             <label>题型<select v-model="row.kind" @change="changeKind"><option value="SINGLE">单选题</option><option value="SHORT">简答题</option></select></label>
             <label>题干<textarea v-model="row.body.stem" maxlength="8000" rows="3"></textarea></label>
             <template v-if="row.kind==='SINGLE'">
@@ -145,7 +210,8 @@ async function confirmImport() {
             <label>解析<textarea v-model="row.body.explanation" maxlength="8000" rows="2"></textarea></label>
           </section>
         </div>
-        <footer><span>已选 {{selected.length}} 道</span><button class="button primary" :disabled="!selected.length" @click="confirmImport">{{busy?"正在入库…":"确认导入"}}</button></footer>
+        <footer><span>已选 {{selected.length}} 道</span><button v-if="!selected.length && duplicateCount" class="button secondary" @click="finishWithoutImport">完成，跳过重复题</button>
+          <button v-else class="button primary" :disabled="!selected.length" @click="confirmImport">{{busy?"正在入库…":"确认导入"}}</button></footer>
       </template>
     </fieldset>
   </dialog>

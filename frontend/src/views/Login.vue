@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import BookStack from "../components/BookStack.vue";
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { loginDestination } from "../loginNavigation";
+import { useRoute, useRouter } from "vue-router";
 import { useAuth } from "../stores/auth";
 import { message, request } from "../api";
 const auth = useAuth();
-const router = useRouter();
+const router = useRouter(), route = useRoute();
 const registering = ref(false),
   busy = ref(false),
   error = ref(""),
@@ -36,7 +37,7 @@ async function submit() {
     } else {
       await auth.login(username.value, password.value);
       password.value = "";
-      await router.replace("/");
+      await router.replace(loginDestination(router, route.query.next));
     }
   } catch (cause) {
     error.value = message(cause);

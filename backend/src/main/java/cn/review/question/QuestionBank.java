@@ -222,6 +222,22 @@ WHERE l.focus_id=? AND l.slide_id=? AND l.decision<>'REJECTED'
   private static final String CURRENT =
       " FROM questions q JOIN question_versions v ON v.question_id=q.id AND v.version=q.version ";
 
+  private List<Option> readOptions(String value) {
+    try {
+      return json.readValue(value, new TypeReference<List<Option>>() {});
+    } catch (JsonProcessingException error) {
+      throw new IllegalStateException(error);
+    }
+  }
+
+  Set<QuestionText> activeQuestionTexts(String course) {
+    Set<QuestionText> texts = new HashSet<>();
+    db.query("SELECT q.kind,v.stem,v.options_json" + CURRENT + "WHERE q.course_id=? AND NOT q.deleted",
+        rs -> { texts.add(QuestionText.of(Kind.valueOf(rs.getString(1)),
+            rs.getString(2), readOptions(rs.getString(3)))); }, course);
+    return texts;
+  }
+
   private Item item(java.sql.ResultSet rs) throws java.sql.SQLException {
     return new Item(
         rs.getString("id"),
@@ -326,26 +342,21 @@ WHERE q.course_id=? AND q.id=? AND NOT q.deleted ORDER BY p.material_name,p.mate
                 + " q.course_id=? AND q.id=? AND NOT q.deleted",
             (rs, n) -> {
               var item = item(rs);
-              try {
-                var body =
-                    new Body(
-                        item.stem(),
-                        json.readValue(
-                            rs.getString("options_json"), new TypeReference<List<Option>>() {}),
-                        rs.getString("answer"),
-                        rs.getString("explanation"));
-                return new Detail(
-                    item,
-                    body,
-                    rs.getString("focus_id"),
-                    rs.getString("focus_label"),
-                    rs.getString("live_focus") != null,
-                    rs.getString("file_name"),
-                    rs.getString("file_position"),
-                    pages);
-              } catch (JsonProcessingException error) {
-                throw new IllegalStateException(error);
-              }
+              var body =
+                  new Body(
+                      item.stem(),
+                      readOptions(rs.getString("options_json")),
+                      rs.getString("answer"),
+                      rs.getString("explanation"));
+              return new Detail(
+                  item,
+                  body,
+                  rs.getString("focus_id"),
+                  rs.getString("focus_label"),
+                  rs.getString("live_focus") != null,
+                  rs.getString("file_name"),
+                  rs.getString("file_position"),
+                  pages);
             },
             course,
             id);

@@ -35,12 +35,16 @@ public interface CourseMapper {
     CourseService.FocusProgress focusProgress(String course);
 
     @Select("""
-        SELECT COUNT(CASE WHEN outcome IN ('CORRECT','INCORRECT') THEN 1 END) AS graded,
+        SELECT attempts.*, mistakes.toReview, mistakes.shortToReview
+        FROM (SELECT COUNT(CASE WHEN outcome IN ('CORRECT','INCORRECT') THEN 1 END) AS graded,
                COUNT(CASE WHEN outcome = 'CORRECT' THEN 1 END) AS correct,
                COUNT(CASE WHEN outcome = 'UNGRADED' THEN 1 END) AS ungraded,
                COUNT(CASE WHEN outcome IN ('REVEALED','RATED') THEN 1 END) AS shortSubmitted,
                COUNT(CASE WHEN outcome = 'RATED' THEN 1 END) AS shortRated
-        FROM practice_items WHERE course_id = #{course}
+              FROM practice_items WHERE course_id = #{course}) attempts
+        CROSS JOIN (SELECT COUNT(*) AS toReview, COUNT(CASE WHEN q.kind='SHORT' THEN 1 END) AS shortToReview
+                    FROM questions q JOIN question_mistakes m ON m.question_id=q.id AND m.active
+                    WHERE q.course_id=#{course} AND NOT q.deleted) mistakes
         """)
     CourseService.PracticeProgress practiceProgress(String course);
 

@@ -19,6 +19,10 @@ const saveError = ref(""), savedPage = ref<number | null>(null);
 const focusContext = ref(""), outlineOpen = ref(true), chatOpen = ref(true);
 const focused = ref(false);
 const readerPanel = ref(route.query.panel === "chat" ? "chat" : "read");
+const compactLayout = window.matchMedia("(max-width: 1100px)");
+const compact = ref(compactLayout.matches);
+function syncLayout() { compact.value = compactLayout.matches; }
+const chatVisible = computed(() => !focused.value && (compact.value ? readerPanel.value === "chat" : chatOpen.value));
 const zoom = ref(100), thumbnails = ref<HTMLElement>(), canvas = ref<HTMLElement>();
 const noteOpen = ref(route.query.notes === "open");
 const noteMounted = ref(noteOpen.value);
@@ -157,18 +161,14 @@ function applyQueryPage() {
 }
 function setPanel(panel: string) {
   readerPanel.value = panel;
-  if (panel === "chat") chatOpen.value = true;
+  if (panel === "chat") { focused.value = false; chatOpen.value = true; }
   void router.replace({ query: { ...route.query, panel: panel === "chat" ? "chat" : undefined } });
 }
 function toggleChat() {
-  if (focused.value) {
-    focused.value = false;
-    chatOpen.value = true;
-    setPanel("chat");
-    return;
-  }
-  chatOpen.value = !chatOpen.value;
-  setPanel(chatOpen.value ? "chat" : "read");
+  const open = !chatVisible.value;
+  focused.value = false;
+  chatOpen.value = open;
+  setPanel(open ? "chat" : "read");
 }
 function toggleOutline() {
   if (focused.value) { focused.value = false; outlineOpen.value = true; }
@@ -225,8 +225,8 @@ watch([noteOpen, loading], async ([open, busy]) => {
   await nextTick();
   if (noteOpen.value) canvas.value?.closest(".reader-content")?.scrollIntoView({ block: "start" });
 });
-onMounted(() => { void load(); window.addEventListener("keydown", key); });
-onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListener("keydown", key); });
+onMounted(() => { compactLayout.addEventListener("change", syncLayout); void load(); window.addEventListener("keydown", key); });
+onBeforeUnmount(() => { compactLayout.removeEventListener("change", syncLayout); disposed = true; generation++; window.removeEventListener("keydown", key); });
 </script>
 
 <template>
@@ -244,9 +244,9 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
           <div class="reader-title-line"><h1 :title="material.displayName">{{ material.displayName }}</h1><span class="reader-file-type">PPTX · {{ material.slideCount }} 页</span></div>
         </div>
         <div class="reader-view-actions">
-          <RouterLink class="button secondary" :to="`/materials/${id}/summary`"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
+          <RouterLink class="button secondary" :to="{ path: `/materials/${id}/summary`, query: { ...route.query, page: String(page) } }"><AppIcon name="file" :size="16" />核心摘要</RouterLink>
           <button class="button secondary reader-directory-toggle" :aria-expanded="outlineOpen && !focused" aria-controls="page-directory" @click="toggleOutline"><AppIcon name="outline" :size="18" />目录</button>
-          <button class="button" :class="chatOpen && !focused ? 'primary' : 'secondary'" :aria-expanded="chatOpen && !focused" aria-controls="reader-answer-panel" @click="toggleChat"><AppIcon name="chat" :size="18" />AI 答疑</button>
+          <button class="button" :class="chatVisible ? 'primary' : 'secondary'" :aria-expanded="chatVisible" aria-controls="reader-answer-panel" @click="toggleChat"><AppIcon name="chat" :size="18" />AI 答疑</button>
           <button ref="noteToggle" type="button" class="button secondary" :aria-expanded="noteOpen" aria-controls="material-note-window" @click="toggleNote"><AppIcon name="edit" :size="17" />{{ noteOpen ? "收起笔记" : "记笔记" }}</button>
           <a v-if="material.capabilities.canDownload" class="icon-button reader-download" :href="material.originalDownloadUrl + '?disposition=attachment'" aria-label="下载课件原件" title="下载原件"><AppIcon name="download" /></a>
         </div>
@@ -260,7 +260,7 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
         <button :class="{ active: readerPanel === 'read' }" :aria-pressed="readerPanel === 'read'" @click="setPanel('read')"><AppIcon name="file" :size="17" />课件阅读<span>第 {{ page }} 页</span></button>
         <button :class="{ active: readerPanel === 'chat' }" :aria-pressed="readerPanel === 'chat'" @click="setPanel('chat')"><AppIcon name="chat" :size="17" />AI 答疑</button>
       </nav>
-      <div class="reader-layout" :class="{ 'has-outline': outlineOpen && !focused, 'has-chat': chatOpen && !focused, 'show-chat': readerPanel === 'chat' && !focused }">
+      <div class="reader-layout" :class="{ 'has-outline': outlineOpen && !focused, 'has-chat': chatVisible, 'show-chat': readerPanel === 'chat' && !focused }">
         <aside v-show="outlineOpen && !focused" id="page-directory" class="page-directory" aria-label="课件页面目录">
           <div class="directory-heading"><span>页面目录</span><span>{{ page }} / {{ slides.length }}</span></div>
           <div ref="thumbnails" class="thumbnail-list"><button v-for="slide in slides" :key="slide.id" class="thumbnail-item" :class="{ selected: slide.pageNo === page }" :data-page="slide.pageNo" :aria-current="slide.pageNo === page ? 'page' : undefined" :aria-label="`第 ${slide.pageNo} 页${slide.isHidden ? '，隐藏页' : ''}`" :title="slide.title || `第 ${slide.pageNo} 页`" @click="go(slide.pageNo)"><img v-if="slide.thumbnailUrl" :src="slide.thumbnailUrl" alt="" loading="lazy" /><span><b>{{ String(slide.pageNo).padStart(2, '0') }}</b><small v-if="slide.isHidden">隐藏页</small></span></button></div>
@@ -277,7 +277,7 @@ onBeforeUnmount(() => { disposed = true; generation++; window.removeEventListene
           <p v-if="saveError" class="error" role="alert">{{ saveError }}<button class="text-button" @click="save(page)">重新保存</button></p>
           <details class="slide-text"><summary>本页文字</summary><pre>{{ selected?.text || "本页暂无可提取文字。图片、公式和图表请以课件页面为准。" }}</pre></details>
         </div>
-        <ReaderChat v-show="chatOpen && !focused" id="reader-answer-panel" :course-id="material.courseId" :material-id="material.id" :material-name="material.displayName" :slide="selected" :session-id="typeof route.query.chat === 'string' ? route.query.chat : undefined" collapsible @close="toggleChat" @navigate="openSource" @session-change="sessionChanged" @answer-note="appendClip" />
+        <ReaderChat v-show="chatVisible" id="reader-answer-panel" :course-id="material.courseId" :material-id="material.id" :material-name="material.displayName" :slide="selected" :session-id="typeof route.query.chat === 'string' ? route.query.chat : undefined" collapsible @close="toggleChat" @navigate="openSource" @session-change="sessionChanged" @answer-note="appendClip" />
       </div>
     </template>
   </section>
