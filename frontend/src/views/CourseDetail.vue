@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudyResume from "../components/StudyResume.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { message, request } from "../api";
@@ -14,6 +15,7 @@ import CourseNotes from "../components/CourseNotes.vue";
 import MistakeBook from "../components/MistakeBook.vue";
 import CourseQuestions from "../components/CourseQuestions.vue";
 
+const resumeRevision = ref(0);
 const route = useRoute(), router = useRouter();
 const course = ref<Course | null>(null), loading = ref(true), error = ref(""), notice = ref("");
 const tab = computed(() => ["focus", "chat", "notes", "questions", "progress"].includes(String(route.query.tab)) ? String(route.query.tab) : "materials");
@@ -62,6 +64,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <CourseActions :course="course" labelled @saved="saved" @deleted="router.replace('/')" />
       </header>
       <p v-if="notice" class="notice" role="status"><AppIcon name="check" :size="17" />{{ notice }}</p>
+      <StudyResume v-if="tab === 'materials'" :course-id="course.id" :revision="resumeRevision" />
       <nav class="course-tabs" aria-label="课程功能">
         <RouterLink :to="{ query: { ...route.query, tab: 'materials' } }" :class="{ active: tab === 'materials' }" :aria-current="tab === 'materials' ? 'page' : undefined"><AppIcon name="file" :size="18" />课程课件</RouterLink>
         <RouterLink :to="{ query: { ...route.query, tab: 'focus' } }" :class="{ active: tab === 'focus' }" :aria-current="tab === 'focus' ? 'page' : undefined"><AppIcon name="bookmark" :size="18" />复习重点</RouterLink>
@@ -76,7 +79,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
       <CourseNotes v-else-if="tab === 'notes'" :course-id="course.id" />
       <MistakeBook v-else-if="tab === 'questions' && route.query.book === 'mistakes'" :key="course.id" :course-id="course.id" />
       <CourseQuestions v-else-if="tab === 'questions'" :key="course.id" :course-id="course.id" />
-      <MaterialList v-else :course-id="course.id" />
+      <MaterialList v-else @removed="resumeRevision++" :course-id="course.id" />
     </template>
   </section>
 </template>

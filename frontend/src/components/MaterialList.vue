@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const emit = defineEmits<{removed:[]}>();
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { ApiError, message, request } from "../api";
 import type { Material, Page } from "../api";
@@ -224,6 +225,7 @@ async function remove() {
     );
     operations.delete(operation);
     deleteDialog.value?.close();
+    emit("removed");
     notice.value = "课件已移除，原件和预览将在后台清理。";
     await load(page.value, true);
   } catch (cause) {

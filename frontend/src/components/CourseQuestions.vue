@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudyResume from "./StudyResume.vue";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ApiError, message, request } from "../api";
@@ -214,6 +215,7 @@ onBeforeUnmount(() => {
         >清除筛选</RouterLink
       >
     </div>
+    <StudyResume v-if="!favoritesOnly" :course-id="courseId" practice-only />
     <PracticeLauncher v-if="list && (!favoritesOnly || list.singleCount || list.shortCount)" :favorites-only="favoritesOnly" :course-id="courseId" :origin="origin" :material="material" :focus="focus"
       :short-count="loading || error ? 0 : list.shortCount"
       :single-count="loading || error ? 0 : list.singleCount" />

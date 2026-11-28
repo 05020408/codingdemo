@@ -98,6 +98,7 @@ async function load() {
     savedPage.value = progress.lastPageNo;
     imageError.value = false;
     imageLoading.value = true;
+    if (route.query.page === undefined || Number(route.query.page) === page.value) save(page.value);
     applyQueryPage();
     await loadFocus();
     try {
@@ -160,9 +161,8 @@ function applyQueryPage() {
     pageError.value = "链接中的页码无效，请使用页码框跳转。";
     return;
   }
-  const target = Number(raw), previous = page.value;
+  const target = Number(raw);
   go(target, false);
-  if (target === previous && !pageError.value && savedPage.value !== target) save(target);
 }
 function setPanel(panel: string) {
   readerPanel.value = panel;

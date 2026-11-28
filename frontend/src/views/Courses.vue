@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StudyResume from "../components/StudyResume.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { message, request } from "../api";
@@ -90,6 +91,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
       <BookStack />
     </div>
     <p v-if="notice" role="status" class="notice"><AppIcon name="check" :size="17" />{{ notice }}</p>
+    <StudyResume v-if="!query && page === 1 && total" :revision="total" />
     <div class="collection-toolbar">
       <div class="collection-caption">
         <h2>{{ query ? "搜索结果" : "全部课程" }}<span v-if="!loading && !error" class="count">{{ total }} 门</span></h2>

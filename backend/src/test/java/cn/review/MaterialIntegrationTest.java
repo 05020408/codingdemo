@@ -1008,6 +1008,11 @@ class MaterialIntegrationTest {
     mvc.perform(as(c,body(put(items+"2/skip"),answer))).andExpect(status().isOk());
     mvc.perform(as(c,body(put(items+"3/submit"),answer))).andExpect(status().isOk());
     mvc.perform(as(c,body(put(items+"4/draft"),answer))).andExpect(status().isOk());
+    for (String resume : List.of("/api/study-resume","/api/courses/"+course+"/study-resume"))
+      mvc.perform(get(resume).session(c.session())).andExpect(status().isOk())
+          .andExpect(jsonPath("$.data.practice.courseId").value(course))
+          .andExpect(jsonPath("$.data.practice.draftPage").value(4))
+          .andExpect(jsonPath("$.data.practice.worked").value(true));
     mvc.perform(as(c,put(url+"/finish"))).andExpect(jsonPath("$.data.finished").value(true))
         .andExpect(jsonPath("$.data.items[1].outcome").value("SKIPPED"))
         .andExpect(jsonPath("$.data.items[1].written.text").value("我的回答"))
