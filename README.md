@@ -102,6 +102,7 @@ docs/       需求、设计、Scrum 计划、AI 日志及实际执行记录
 | [Sprint 1 收尾入口](docs/sprint-1/README.md) | 首轮交付清单、验收汇总、缺陷、证据与团队待补事项 |
 | [技术架构](docs/technical-architecture.md) / [数据库](docs/database-design.md) / [接口](docs/api-contract.md) | 目标设计；当前仅落地其中一部分 |
 | [课件流程](docs/material-pipeline.md) / [技术验证计划](docs/technical-validation.md) | 提取、映射与失败恢复方案 |
+| [Sprint 2 整体验收表](docs/sprint-2/acceptance-checklist.md) | 功能用例、桌面流程复验和团队验收记录 |
 | [质量与验收](docs/quality-and-acceptance.md) | 35 条基线用例、新增摘要用例及实际执行状态 |
 | [本轮执行记录](docs/records/initial-increment-20261027.md) | 环境、测试、探针结果与缺陷回归 |
 | [课件阅读执行记录](docs/records/material-reader-20261027.md) | v0.2.0 功能、故障测试、真实上传和浏览器证据 |
