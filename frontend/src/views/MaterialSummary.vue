@@ -2,6 +2,7 @@
 import { nextTick, computed, onBeforeUnmount, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from "vue-router";
 import { ApiError, message, request } from "../api";
+import type { Material } from "../api";
 import type { SummaryState, SummaryVersion } from "../summary";
 import { summaryStatus } from "../summary";
 import MarkdownDocument from "../components/MarkdownDocument";
@@ -103,6 +104,26 @@ function beforeUnload(e: BeforeUnloadEvent) {
   }
 }
 window.addEventListener("beforeunload", beforeUnload);
+const preview = ref<"checking" | "waiting" | "ready" | "failed" | "unknown">("checking");
+watch(id, (materialId, _, cleanup) => {
+  let live = true;
+  let poll: ReturnType<typeof setTimeout>;
+  cleanup(() => { live = false; clearTimeout(poll); });
+  preview.value = "checking";
+  async function check() {
+    try {
+      const meta = await request<Material>("/api/materials/" + materialId);
+      if (!live) return;
+      preview.value = meta.capabilities.canReadPreview ? "ready" :
+        ["FAILED","CANCELLED"].includes(meta.stages.PREVIEW?.status ?? "") ? "failed" : "waiting";
+    } catch {
+      if (!live) return;
+      preview.value = "unknown";
+    }
+    if (preview.value === "waiting" || preview.value === "unknown") poll = setTimeout(check, 3000);
+  }
+  void check();
+}, {immediate:true});
 async function load() {
   const currentId = id.value,
     token = epoch;
@@ -239,9 +260,10 @@ onBeforeUnmount(() => {
           <p class="summary-eyebrow">课件核心摘要</p>
           <h1>{{ state.materialName }}</h1>
         </div>
-        <RouterLink class="button secondary" :to="readLocation"
+        <RouterLink v-if="preview === 'ready'" class="button secondary" :to="readLocation"
           >阅读课件 →</RouterLink
         >
+        <span v-else role="status" class="muted">{{ {checking:'正在检查预览…',waiting:'课件预览准备中…',failed:'预览失败，可返回课程重试',unknown:'暂时无法获取预览状态'}[preview] }}</span>
       </header>
       <p v-if="error" class="error" role="alert">
         {{ error }}
@@ -433,11 +455,11 @@ onBeforeUnmount(() => {
                 <p class="summary-preview-label">排版预览</p></template
               >
               <MarkdownDocument
-                :content="editing ? draft : version.markdown || ''" :source-link="sourceLink"
+                :content="editing ? draft : version.markdown || ''" :source-link="sourceLink" :preview-available="preview === 'ready'"
               >
                 <template v-if="!editing" #checklist="{index, text}">
                   <span v-if="entries[index]?.text === text" class="summary-check-actions">
-                    <RouterLink v-for="page in entries[index]!.pages" :key="page"
+                    <RouterLink v-for="page in preview === 'ready' ? entries[index]!.pages : []" :key="page"
                       :to="sourceLink('/materials/' + id + '/read?page=' + page,index)">第 {{page}} 页</RouterLink>
                     <RouterLink v-if="entries[index]!.focusId" :to="{path:'/courses/' + state.courseId,query:{tab:'focus',focus:entries[index]!.focusId,summaryFor:entries[index]!.focusId,sourceMaterial:id,sourceVersion:version.id,sourceIndex:index}}">已加入 · 查看重点</RouterLink>
                     <button v-else class="text-button" :disabled="adding !== null" @click="addFocus(index)">{{adding === index ? '加入中…' : '加入重点'}}</button>

@@ -97,6 +97,38 @@ function marker(clip: NoteClip) {
   return "[zhijian-note-" + clip.id + "]: " + (clip.kind === "answer" ? "#ai-answer" : "#focus");
 }
 
+// Keep reference definitions on disk so previously saved clips remain identifiable.
+const clipDefinition = /^\[zhijian-note-(?:focus|answer)-[a-f0-9-]{36}\]: #(?:focus|ai-answer)\r?\n(?:\r?\n)?/gim;
+
+export function noteEditorText(markdown: string) {
+  return markdown.replace(clipDefinition, "");
+}
+
+export function updateNoteEditorText(markdown: string, edited: string) {
+  if (!edited) return "";
+  const original = noteEditorText(markdown);
+  if (original === edited) return markdown;
+  let start = 0;
+  while (start < original.length && start < edited.length && original[start] === edited[start]) start++;
+  let end = original.length;
+  let newEnd = edited.length;
+  while (end > start && newEnd > start && original[end-1] === edited[newEnd-1]) { end--; newEnd--; }
+
+  const pieces: string[] = [];
+  let hidden = 0, cursor = 0;
+  for (const match of markdown.matchAll(clipDefinition)) {
+    const anchor = match.index! - hidden;
+    hidden += match[0].length;
+    if (anchor > start && anchor < end) continue;
+    const shifted = anchor <= start ? anchor : anchor + newEnd - end;
+    // When two lines are joined, keep the definition at the start of the resulting line.
+    const at = shifted === 0 ? 0 : edited.lastIndexOf("\n", shifted - 1) + 1;
+    pieces.push(edited.slice(cursor, at), match[0]);
+    cursor = at;
+  }
+  return pieces.join("") + edited.slice(cursor);
+}
+
 function openFence(markdown: string) {
   let opened = "";
   for (const line of markdown.split("\n")) {

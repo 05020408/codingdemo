@@ -2,7 +2,7 @@ import { defineComponent, h, type VNodeChild } from "vue";
 import { RouterLink } from "vue-router";
 
 // Build text nodes, never HTML. Only our source-page paths and explicit HTTPS links are active.
-function inline(text: string, sourceLink: (path: string) => string): VNodeChild[] {
+function inline(text: string, sourceLink: (path: string) => string, previewAvailable: boolean): VNodeChild[] {
   const tokens = text.split(
     /(\[[^\]\n]+\]\([^\s)]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`)/g,
   );
@@ -10,7 +10,7 @@ function inline(text: string, sourceLink: (path: string) => string): VNodeChild[
     const link = token.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
     if (link) {
       if (/^\/materials\/[a-zA-Z0-9-]+\/read\?page=[1-9][0-9]*$/.test(link[2]!))
-        return h(RouterLink, { to: sourceLink(link[2]!) }, () => link[1]);
+        return previewAvailable ? h(RouterLink, { to: sourceLink(link[2]!) }, () => link[1]) : link[1];
       if (/^https:\/\/[^\s<>"'\\]+$/.test(link[2]!))
         return h(
           "a",
@@ -28,10 +28,10 @@ function inline(text: string, sourceLink: (path: string) => string): VNodeChild[
 }
 export default defineComponent({
   name: "MarkdownDocument",
-  props: { content: { type: String, required: true }, sourceLink: { type: Function as import("vue").PropType<(path: string) => string>, default: (path: string) => path } },
+  props: { previewAvailable: {type:Boolean, default:true}, content: { type: String, required: true }, sourceLink: { type: Function as import("vue").PropType<(path: string) => string>, default: (path: string) => path } },
   setup(props, {slots}) {
     return () => {
-      const renderInline = (value: string) => inline(value,props.sourceLink);
+      const renderInline = (value: string) => inline(value,props.sourceLink,props.previewAvailable);
       let checklist = false, index = 0;
       const nodes: VNodeChild[] = [],
         lines = props.content.replace(/\r/g, "").split("\n");

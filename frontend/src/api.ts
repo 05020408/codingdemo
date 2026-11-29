@@ -9,9 +9,11 @@ export class ApiError extends Error {
   }
 }
 let csrf: { headerName: string; token: string } | null = null;
+export function clearCsrf() { csrf = null; }
 export async function refreshCsrf() {
   const response = await fetch("/api/auth/csrf", {
     credentials: "same-origin",
+    cache: "no-store",
   });
   if (!response.ok) throw new Error("无法连接服务，请确认后端已启动");
   csrf = (await response.json()).data;
@@ -24,7 +26,7 @@ export async function request<T>(
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") {
-    if (!csrf) await refreshCsrf();
+    if (!csrf || path === "/api/auth/login" || path === "/api/auth/register") await refreshCsrf();
     headers[csrf!.headerName] = csrf!.token;
     if (body !== undefined && !(body instanceof FormData))
       headers["Content-Type"] = "application/json";

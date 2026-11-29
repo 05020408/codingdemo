@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { ApiError, message, request } from "../api";
-import { appendNoteClip, type NoteClip } from "../noteClips";
+import { noteEditorText, updateNoteEditorText, appendNoteClip, type NoteClip } from "../noteClips";
 import { noteEndpoint, noteFilename } from "../materialNotes";
 import type { NoteDocument } from "../materialNotes";
 import AppIcon from "./AppIcon.vue";
@@ -21,6 +21,10 @@ const heading = ref<HTMLElement>();
 const editor = ref<HTMLTextAreaElement>();
 const documentNote = ref<NoteDocument>();
 const draft = ref("");
+const editorText = computed({
+  get: () => noteEditorText(draft.value),
+  set: (value:string) => { draft.value = updateNoteEditorText(draft.value, value); },
+});
 const mode = ref<"edit" | "preview">("edit");
 const loadError = ref("");
 const loadingNote = ref(true);
@@ -177,7 +181,7 @@ function applyClips() {
     ? "笔记空间不足，请精简内容后再加入。"
     : added ? label + "已加入编辑区" : "这条" + label + "已在笔记中";
   emit("clipsHandled", clips.map(clip => clip.id));
-  if (position !== undefined) void revealClip(position);
+  if (position !== undefined) void revealClip(noteEditorText(text.slice(0,position)).length);
 }
 
 async function insertPage() {
@@ -190,7 +194,7 @@ async function insertPage() {
   const start = field.selectionStart;
   const end = field.selectionEnd;
   const link = "[第 " + number + " 页](#page-" + number + ")";
-  draft.value = draft.value.slice(0, start) + link + draft.value.slice(end);
+  editorText.value = editorText.value.slice(0, start) + link + editorText.value.slice(end);
   await nextTick();
   field.focus();
   field.setSelectionRange(start + link.length, start + link.length);
@@ -364,8 +368,8 @@ onBeforeUnmount(() => {
           <button type="button" class="button secondary note-insert" :disabled="!currentPage || loadingNote"
             @click="insertPage">插入第 {{ currentPage ?? '—' }} 页引用</button>
         </div>
-        <textarea v-show="mode === 'edit'" ref="editor" v-model="draft" class="note-editor"
-          :maxlength="maxLength" :disabled="loadingNote" aria-label="Markdown 笔记正文"
+        <textarea v-show="mode === 'edit'" ref="editor" v-model="editorText" class="note-editor"
+          :maxlength="maxLength - draft.length + editorText.length" :disabled="loadingNote" aria-label="Markdown 笔记正文"
           placeholder="用 Markdown 记录这份课件…" spellcheck="false"></textarea>
         <div v-if="mode === 'preview'" class="note-preview">
           <NoteMarkdown v-if="draft.trim()" :content="draft" :page-count="documentNote.pageCount"

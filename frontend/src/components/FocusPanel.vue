@@ -338,19 +338,31 @@ async function decide(link: Link, decision: string) {
     notice.value = decision === "CONFIRMED" ? "已确认相关位置，可以继续对照课件复习。" : "已排除此页；勾选显示已排除的位置可再次查看。";
   });
 }
+const choosingSummary = ref(false);
+async function loadMaterialChoices() {
+  const all: Material[] = [];
+  for (let n = 1; ; n++) {
+    const data = await request<Page<Material>>(`/api/courses/${props.courseId}/materials?page=${n}&size=100`);
+    all.push(...data.items);
+    if (!data.items.length || all.length >= data.total) break;
+  }
+  materials.value = all;
+}
+async function chooseSummary() {
+  await perform(async () => {
+    await loadMaterialChoices();
+    if (materials.value.length === 1) {
+      await router.push(`/materials/${materials.value[0]!.id}/summary`);
+    } else {
+      choosingSummary.value = true;
+    }
+  });
+}
 async function showManual() {
   manualError.value = "";
   await perform(async () => {
-    let all: Material[] = [];
-    for (let n = 1; ; n++) {
-      const data = await request<Page<Material>>(
-        `/api/courses/${props.courseId}/materials?page=${n}&size=100`,
-      );
-      all.push(...data.items);
-      if (all.length >= data.total) break;
-    }
-    materials.value = all;
-    manualMaterial.value = all[0]?.id ?? "";
+    await loadMaterialChoices();
+    manualMaterial.value = materials.value[0]?.id ?? "";
     manualPage.value = "1";
     await nextTick();
     manualDialog.value?.showModal();
@@ -576,7 +588,14 @@ onBeforeUnmount(() => {
       <div v-if="loading" class="state-panel" role="status">正在加载复习重点…</div>
       <div v-else-if="!items.length && !selected && !mastery && !match && !error" class="state-panel">
         <h3>从一个重点开始复习</h3>
-        <p>添加重点，定位到课件原页。</p>
+        <template v-if="caps.totalMaterials">
+          <p>可以输入老师给的重点，也可以从课件摘要的复习清单中选择。</p>
+          <button v-if="!choosingSummary" class="button secondary" :disabled="busy" @click="chooseSummary">从课件摘要找重点</button>
+          <ul v-else aria-label="选择课件摘要"><li v-for="item in materials" :key="item.id">
+            <RouterLink :to="`/materials/${item.id}/summary`">{{ item.displayName }}</RouterLink>
+          </li></ul>
+        </template>
+        <RouterLink v-else class="button secondary" :to="{query:{tab:'materials'}}">去上传课件</RouterLink>
       </div>
       <div v-else-if="selected" id="focus-results" ref="detailPanel" class="focus-detail" :aria-busy="resultLoading">
         <div class="section-line">

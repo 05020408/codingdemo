@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { ApiError, refreshCsrf, request } from "../api";
+import { ApiError, clearCsrf, refreshCsrf, request } from "../api";
 import type { User } from "../api";
 export const useAuth = defineStore("auth", () => {
   const user = ref<User | null>(null);
@@ -33,8 +33,8 @@ export const useAuth = defineStore("auth", () => {
   }
   async function logout() {
     await request("/api/auth/logout", "POST");
+    clearCsrf();
     user.value = null;
-    await refreshCsrf();
   }
   return { user, restored, connectionError, restore, login, logout };
 });

@@ -83,6 +83,8 @@ async function load() {
   error.value = "";
   try {
     const meta = await request<Material>(`/api/materials/${id}`);
+    if (disposed || current !== generation) return;
+    material.value = meta;
     if (!meta.capabilities.canReadPreview) throw new Error("课件预览尚未就绪，请返回课程查看处理状态。");
     let items: Slide[] = [];
     for (let n = 1; n <= Math.ceil(meta.slideCount / 100); n++) {
@@ -91,7 +93,6 @@ async function load() {
     }
     const progress = await request<ReadingProgress>(`/api/materials/${id}/reading-progress`);
     if (disposed || current !== generation) return;
-    material.value = meta;
     slides.value = items;
     page.value = Math.max(1, Math.min(meta.slideCount, progress.lastPageNo ?? 1));
     pageInput.value = String(page.value);
@@ -241,7 +242,7 @@ onBeforeUnmount(() => { compactLayout.removeEventListener("change", syncLayout);
     <div v-if="loading" class="state-panel" role="status">正在打开课件，恢复上次阅读位置…</div>
     <div v-else-if="error" class="state-panel">
       <h2>暂时无法打开课件</h2><p class="error" role="alert">{{ error }}</p>
-      <div class="focus-actions"><RouterLink class="button secondary" to="/">返回我的课程</RouterLink><button class="button secondary" @click="load">重新加载</button></div>
+      <div class="focus-actions"><RouterLink class="button secondary" :to="material ? '/courses/'+material.courseId : '/'">{{material ? '返回本课程' : '返回我的课程'}}</RouterLink><button class="button secondary" @click="load">重新加载</button></div>
     </div>
     <template v-else-if="material">
       <header class="reader-heading">
