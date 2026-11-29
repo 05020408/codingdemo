@@ -10,6 +10,7 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { message, request, type Material, type Page, type Slide } from "../api";
 import { focusNoteTargets, type FocusPageLink } from "../noteClips";
+import { useAuth } from "../stores/auth";
 import FocusQuiz from "./FocusQuiz.vue";
 import AppIcon from "./AppIcon.vue";
 interface Focus {
@@ -410,6 +411,25 @@ async function remove() {
     await load(true);
   });
 }
+const draftKey = "focus-draft:" + useAuth().user?.id + ":" + props.courseId;
+try {
+  const saved = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+  if (saved && typeof saved.text === "string") {
+    draft.value = saved.text;
+    bulk.value = saved.bulk === true;
+    preview.value = Array.isArray(saved.items) ? saved.items.filter((s:unknown) => typeof s === "string") : [];
+  }
+} catch { /* The editor can also operate without browser storage. */ }
+watch([draft, bulk, preview], () => {
+  try {
+    if (draft.value) sessionStorage.setItem(draftKey, JSON.stringify({text:draft.value, bulk:bulk.value, items:preview.value}));
+    else sessionStorage.removeItem(draftKey);
+  } catch { /* Adding a focus still saves it on the server. */ }
+}, { deep:true });
+function showQuiz() {
+  document.getElementById("focus-practice")?.scrollIntoView({block:"center"});
+  document.querySelector<HTMLElement>("#focus-practice select")?.focus({preventScroll:true});
+}
 watch(draft, () => {
   preview.value = [];
   createKey = crypto.randomUUID();
@@ -570,6 +590,11 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <h3 class="focus-selected-content">{{ selected.content }}</h3>
+        <div class="action-row">
+          <button class="text-button" @click="showQuiz">练习此重点</button>
+          <RouterLink v-if="route.query.summaryFor === selected.id && typeof route.query.sourceMaterial === 'string' && typeof route.query.sourceVersion === 'string'"
+            class="text-button" :to="{path:'/materials/'+route.query.sourceMaterial+'/summary',query:{version:route.query.sourceVersion},hash:'#check-'+route.query.sourceIndex}">返回摘要清单</RouterLink>
+        </div>
         <div class="focus-mastery-row"><label for="focus-mastery">掌握情况</label><select id="focus-mastery" :value="selected.masteryStatus" :disabled="busy" @change="changeMastery"><option v-for="(label, value) in masteryLabels" :key="value" :value="value">{{ label }}</option></select></div>
         <details class="focus-editor"><summary><AppIcon name="edit" :size="15" />编辑重点内容<span v-if="editing !== selected.content">有未保存的修改</span></summary>
         <label for="focus-edit">重点内容</label
@@ -643,7 +668,7 @@ onBeforeUnmount(() => {
             confirmedCount ? "课件预览就绪后可加入笔记。" : "请先确认相关页面，或手动关联课件页。"
           }}</small>
         </div>
-        <FocusQuiz :key="selected.id" :course-id="courseId" :focus-id="selected.id" :revision="selected.contentRevision"
+        <FocusQuiz id="focus-practice" :key="selected.id" :course-id="courseId" :focus-id="selected.id" :revision="selected.contentRevision"
           :editing="editing !== selected.content" :loading-sources="busy || resultLoading"
           :has-pages="!resultError && links.some(l => l.decision !== 'REJECTED' && !l.needsReview && l.previewAvailable)" />
         <p v-if="selected.errorMessage" class="error" role="alert">

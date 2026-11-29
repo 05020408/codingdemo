@@ -73,22 +73,37 @@ function size(bytes: number) {
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KiB";
   return (bytes / 1024 / 1024).toFixed(1) + " MiB";
 }
+const shelfKey = "material-list:" + props.courseId;
+const term = ref("");
+const searchText = ref("");
+try {
+  const saved = JSON.parse(sessionStorage.getItem(shelfKey) || "null");
+  if (saved && typeof saved.term === "string" && Number.isInteger(saved.page) && saved.page > 0) {
+    term.value = searchText.value = saved.term;
+    page.value = saved.page;
+  }
+} catch { /* Default to the first page. */ }
+function search(value:string) {
+  term.value = searchText.value = value.trim();
+  void load(1);
+}
 async function load(target = page.value, quiet = false) {
   clearTimeout(timer);
   const current = ++generation;
   if (!quiet) loading.value = true;
   try {
     const data = await request<Page<Material>>(
-      `/api/courses/${props.courseId}/materials?page=${target}&size=10`,
+      `/api/courses/${props.courseId}/materials?page=${target}&size=10&q=${encodeURIComponent(term.value)}`,
     );
     if (disposed || current !== generation) return;
     if (target > 1 && data.items.length === 0) {
-      await load(target - 1);
+      await load(Math.max(1, Math.ceil(data.total / 10)));
       return;
     }
     materials.value = data.items;
     total.value = data.total;
     page.value = target;
+    try { sessionStorage.setItem(shelfKey, JSON.stringify({page:target, term:term.value})); } catch { /* Optional session state. */ }
     error.value = "";
     const state = JSON.stringify(
       data.items.map((item) => [item.id, item.stages]),
@@ -158,6 +173,7 @@ async function upload() {
     file.value = null;
     if (fileInput.value) fileInput.value.value = "";
     notice.value = "课件已上传，正在后台准备文字和预览。";
+    term.value = searchText.value = "";
     await load(1);
   } catch (cause) {
     uploadError.value = message(cause);
@@ -294,7 +310,11 @@ onBeforeUnmount(() => {
     <p v-if="notice" class="notice" role="status"><AppIcon name="check" :size="17" />{{ notice }}</p>
     <div class="material-list-heading">
       <h2 id="materials-title">课程课件<span v-if="!loading && !error" class="count">{{ total }} 份</span></h2>
-      <span>按上传时间排序</span>
+      <form role="search" @submit.prevent="search(searchText)">
+        <input v-model="searchText" type="search" aria-label="搜索课件名称" placeholder="搜索课件名称" maxlength="200">
+        <button class="text-button">搜索</button>
+        <button v-if="term || searchText" type="button" class="text-button" @click="search('')">清除</button>
+      </form>
     </div>
     <p v-if="error" class="error" role="alert">
       {{ error }} <button class="text-button" @click="load()">重新加载</button>
@@ -305,8 +325,8 @@ onBeforeUnmount(() => {
     </div>
     <div v-else-if="total === 0 && !error" class="material-empty">
       <span class="empty-symbol" aria-hidden="true"><AppIcon name="file" :size="29" /></span>
-      <h3>这门课还没有课件</h3>
-      <p>上传一份 PPTX 开始阅读。</p>
+      <h3>{{ term ? "没有找到匹配的课件" : "这门课还没有课件" }}</h3>
+      <p v-if="!term">上传一份 PPTX 开始阅读。</p>
     </div>
     <div v-else-if="materials.length" class="material-list">
       <article v-for="item in materials" :key="item.id" class="material-row">

@@ -26,8 +26,9 @@ public class MaterialController {
       @PathVariable String course,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20") int size,
+      @RequestParam(defaultValue = "") String q,
       HttpServletRequest request) {
-    return Api.ok(service.list(user.id(), course, page, size), request);
+    return Api.ok(service.list(user.id(), course, page, size, q.strip()), request);
   }
 
   @PostMapping(

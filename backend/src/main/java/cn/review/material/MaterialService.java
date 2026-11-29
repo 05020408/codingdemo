@@ -83,15 +83,16 @@ public class MaterialService {
         rs.getTimestamp("updated_at").toInstant());
   }
 
-  public MaterialPage list(String owner, String course, int page, int size) {
+  public MaterialPage list(String owner, String course, int page, int size, String query) {
     course(owner, course, false);
     pagination(page, size);
     var ids =
         db.queryForList(
-            "SELECT id FROM materials WHERE course_id=? AND status='ACTIVE' ORDER BY created_at"
+            "SELECT id FROM materials WHERE course_id=? AND status='ACTIVE' AND LOCATE(?,display_name)>0 ORDER BY created_at"
                 + " DESC,id DESC LIMIT ? OFFSET ?",
             String.class,
             course,
+            query,
             size,
             (page - 1) * size);
     return new MaterialPage(
@@ -99,9 +100,9 @@ public class MaterialService {
         page,
         size,
         db.queryForObject(
-            "SELECT COUNT(*) FROM materials WHERE course_id=? AND status='ACTIVE'",
+            "SELECT COUNT(*) FROM materials WHERE course_id=? AND status='ACTIVE' AND LOCATE(?,display_name)>0",
             Long.class,
-            course));
+            course, query));
   }
 
   public MaterialView get(String owner, String id) {

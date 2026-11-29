@@ -25,6 +25,8 @@ public class StudyResumeController {
   @GetMapping({"/study-resume","/courses/{course}/study-resume"})
   @Transactional(readOnly=true)
   public Api<?> resume(@PathVariable(required=false) String course,@AuthenticationPrincipal StudentPrincipal user,
+      @RequestParam(defaultValue="") String origin, @RequestParam(defaultValue="") String material,
+      @RequestParam(defaultValue="") String focus, @RequestParam(defaultValue="false") boolean bank,
       HttpServletRequest req) {
     if (course != null) courses.get(user.id(),course);
     String scope = course == null ? "" : course;
@@ -43,10 +45,10 @@ public class StudyResumeController {
         GROUP BY c.id,c.name ORDER BY last_wrong DESC,c.id LIMIT 1
         """, (rs,n)->new Review(rs.getString(1),rs.getString(2),rs.getInt(3),rs.getTimestamp(4).toInstant()),
         user.id(),scope,scope);
-    return Api.ok(new Resume(first(reads),practice(user.id(),scope,false),practice(user.id(),scope,true),first(reviews)),req);
+    return Api.ok(new Resume(first(reads),practice(user.id(),scope,false,origin,material,focus,bank),practice(user.id(),scope,true,origin,material,focus,bank),first(reviews)),req);
   }
   private static <T> T first(List<T> rows) { return rows.isEmpty() ? null : rows.get(0); }
-  private Practice practice(String owner,String course,boolean finished) {
+  private Practice practice(String owner,String course,boolean finished, String origin, String material, String focus, boolean bank) {
     return first(db.query("""
         SELECT c.id,c.name,s.id,s.kind,CASE WHEN s.mistake_scope<>'' THEN 'mistakes'
           WHEN s.favorites_only THEN 'favorites' ELSE '' END,s.origin_filter,s.material_filter,s.focus_filter,
@@ -58,9 +60,11 @@ public class StudyResumeController {
         FROM practice_sessions s JOIN courses c ON c.id=s.course_id
         JOIN practice_items i ON i.practice_id=s.id AND i.course_id=s.course_id
         WHERE c.owner_id=? AND c.status='ACTIVE' AND (?='' OR c.id=?) AND (s.finished_at IS NOT NULL)=?
+        AND (?='' OR s.origin_filter=?) AND (?='' OR s.material_filter=?) AND (?='' OR s.focus_filter=?)
+        AND (NOT ? OR (s.mistake_scope='' AND NOT s.favorites_only))
         GROUP BY c.id,s.course_id,s.id ORDER BY worked DESC,activity DESC,s.id LIMIT 1
         """,(rs,n)->new Practice(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
             rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8),rs.getInt(9),rs.getInt(10),
-            rs.getObject(11,Integer.class),rs.getTimestamp(12).toInstant(),rs.getBoolean(13)),owner,course,course,finished));
+            rs.getObject(11,Integer.class),rs.getTimestamp(12).toInstant(),rs.getBoolean(13)),owner,course,course,finished,origin,origin,material,material,focus,focus,bank));
   }
 }

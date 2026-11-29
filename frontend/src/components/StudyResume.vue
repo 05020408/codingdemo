@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { message, request } from "../api";
 import AppIcon from "./AppIcon.vue";
-const props = defineProps<{courseId?:string; practiceOnly?:boolean; revision?:number}>();
+const props = defineProps<{courseId?:string; practiceOnly?:boolean; origin?:string; material?:string; focus?:string; revision?:number}>();
 interface Activity {courseId:string;courseName:string;time:string}
 interface Reading extends Activity {id:string;title:string;page:number;total:number}
 interface Practice extends Activity {id:string;kind:string;book:string;origin:string;material:string;focus:string;completed:number;total:number;draftPage:number|null;worked:boolean}
@@ -16,18 +16,20 @@ async function load(){
   const run=++generation;
   data.value=undefined; error.value="";
   try {
-    const result=await request<Resume>(props.courseId ? "/api/courses/"+props.courseId+"/study-resume" : "/api/study-resume");
+    const endpoint = props.courseId ? "/api/courses/"+props.courseId+"/study-resume" : "/api/study-resume";
+    const filters = new URLSearchParams({bank:"true", origin:props.origin || "", material:props.material || "", focus:props.focus || ""});
+    const result = await request<Resume>(props.practiceOnly ? endpoint + "?" + filters : endpoint);
     if(run===generation)data.value=result;
   } catch(e){ if(run===generation)error.value=message(e); }
 }
-watch([()=>props.courseId,()=>props.revision],load,{immediate:true});
+watch([()=>props.courseId,()=>props.revision,()=>props.origin,()=>props.material,()=>props.focus],load,{immediate:true});
 function session(p:Practice,done=false):Action {
   const kind=p.kind==="SHORT" ? "简答" : "单选";
   return {label:done?"查看上次练习结果":"继续上次"+kind+"练习",icon:"outline",course:p.courseName,
     detail:done?kind+"练习":`已完成 ${p.completed} / ${p.total} 题`+(p.draftPage?` · 第 ${p.draftPage} 题有草稿`:""),
     time:done||p.worked?Date.parse(p.time):0,
     to:{path:`/courses/${p.courseId}/${p.kind==="SHORT"?"short-practices":"practices"}/${p.id}`,
-      query:{book:p.book||undefined,qOrigin:p.origin||undefined,qMaterial:p.material||undefined,qFocus:p.focus||undefined}}};
+      query:{step:!done && p.draftPage ? String(p.draftPage) : undefined,book:p.book||undefined,qOrigin:p.origin||undefined,qMaterial:p.material||undefined,qFocus:p.focus||undefined}}};
 }
 const actions=computed(()=>{
   const d=data.value;

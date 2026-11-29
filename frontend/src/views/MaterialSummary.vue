@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
                   <span v-if="entries[index]?.text === text" class="summary-check-actions">
                     <RouterLink v-for="page in entries[index]!.pages" :key="page"
                       :to="sourceLink('/materials/' + id + '/read?page=' + page,index)">第 {{page}} 页</RouterLink>
-                    <RouterLink v-if="entries[index]!.focusId" :to="{path:'/courses/' + state.courseId,query:{tab:'focus',focus:entries[index]!.focusId}}">已加入 · 查看重点</RouterLink>
+                    <RouterLink v-if="entries[index]!.focusId" :to="{path:'/courses/' + state.courseId,query:{tab:'focus',focus:entries[index]!.focusId,summaryFor:entries[index]!.focusId,sourceMaterial:id,sourceVersion:version.id,sourceIndex:index}}">已加入 · 查看重点</RouterLink>
                     <button v-else class="text-button" :disabled="adding !== null" @click="addFocus(index)">{{adding === index ? '加入中…' : '加入重点'}}</button>
                   </span>
                 </template>

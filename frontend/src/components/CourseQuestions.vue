@@ -215,7 +215,7 @@ onBeforeUnmount(() => {
         >清除筛选</RouterLink
       >
     </div>
-    <StudyResume v-if="!favoritesOnly" :course-id="courseId" practice-only />
+    <StudyResume v-if="!favoritesOnly" :course-id="courseId" practice-only :origin="origin" :material="material" :focus="focus" />
     <PracticeLauncher v-if="list && (!favoritesOnly || list.singleCount || list.shortCount)" :favorites-only="favoritesOnly" :course-id="courseId" :origin="origin" :material="material" :focus="focus"
       :short-count="loading || error ? 0 : list.shortCount"
       :single-count="loading || error ? 0 : list.singleCount" />
@@ -227,6 +227,10 @@ onBeforeUnmount(() => {
     <template v-else-if="list">
       <p v-if="!list.items.length" class="state-panel">
         {{ origin || material || focus ? "没有符合筛选条件的习题。" : favoritesOnly ? "还没有收藏。在题库或练习中点击「收藏此题」即可加入。" : "这门课还没有习题。" }}
+        <span v-if="!favoritesOnly" class="bank-actions">
+          <RouterLink class="text-button" :to="{query:{tab:'materials'}}">从课件出题</RouterLink>
+          <RouterLink class="text-button" :to="{query:{tab:'focus',focus:focus || undefined}}">从重点出题</RouterLink>
+        </span>
       </p>
       <ul v-else class="bank-list">
         <li v-for="item in list.items" :key="item.id">
