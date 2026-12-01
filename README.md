@@ -128,6 +128,7 @@ docs/       需求、设计、Scrum 计划、AI 日志及实际执行记录
 | [全局导航与布局](docs/records/global-layout-20261109.md) | 统一导航、返回、内容宽度，摘要/历史/登录及六类页面合成检查 |
 | [计网演示课程](docs/records/network-demo-20261109.md) | 本地课件体验账号、三份真实课件、重点/摘要/答疑及演示顺序 |
 | [计网课件追加](docs/records/network-additions-20261109.md) | 追加应用层/网络层/链路层，合计6份607页、预览与原件核对 |
+| [计网期末复习演示](docs/records/network-demo-20261201.md) | 六章复习资料、三种题源、带草稿的练习，以及五分钟演示顺序 |
 | [取消默认AI日请求次数限制](docs/records/unlimited-ai-20261109.md) | 不限模式、接口与页面适配、50项相关回归及本地生效核对 |
 | [实验过程材料](docs/process-evidence.md) / [AI 使用日志](docs/ai-usage-log.md) | 报告证据、真实活动与人工审阅待办 |
 | [开发与版本管理](docs/development-workflow.md) / [变更记录](CHANGELOG.md) | 提交、推送、版本和配置规则 |
