@@ -254,7 +254,7 @@ onBeforeUnmount(() => {
     <template v-if="state">
       <header class="summary-heading">
         <div>
-          <RouterLink class="button secondary page-back-button" :to="`/courses/${state.courseId}`"
+          <RouterLink class="button secondary page-back-button" :to="{path:`/courses/${state.courseId}`,query:{tab:'materials'}}"
             ><AppIcon name="previous" :size="17" />返回课程</RouterLink
           >
           <p class="summary-eyebrow">课件核心摘要</p>

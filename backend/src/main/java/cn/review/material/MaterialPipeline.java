@@ -509,7 +509,7 @@ public class MaterialPipeline {
             db.update("UPDATE file_assets SET status='DELETED' WHERE material_id=?", id);
             db.update(
                 "UPDATE materials SET"
-                    + " status='DELETED',display_name='[已删除]',sha256=REPEAT('0',64),original_asset_id=NULL,pdf_asset_id=NULL,mapping_status='FAILED',updated_at=CURRENT_TIMESTAMP(3)"
+                    + " chapter_id=NULL,status='DELETED',display_name='[已删除]',sha256=REPEAT('0',64),original_asset_id=NULL,pdf_asset_id=NULL,mapping_status='FAILED',updated_at=CURRENT_TIMESTAMP(3)"
                     + " WHERE id=?",
                 id);
             db.update(
@@ -520,6 +520,7 @@ public class MaterialPipeline {
                 id);
           }
           if (claim.type().equals("COURSE_PURGE")) {
+            db.update("DELETE FROM course_chapters WHERE course_id=?", claim.course());
             db.update(
                 "UPDATE idempotency_requests SET response_body=JSON_OBJECT('id',?) WHERE"
                     + " operation='CREATE_COURSE' AND"

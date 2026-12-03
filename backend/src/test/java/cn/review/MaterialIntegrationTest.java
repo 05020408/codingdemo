@@ -791,6 +791,54 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void chapterTreePreservesFocusWhenMovingAndChecksCourseOwnership() throws Exception {
+    Client student=login(), stranger=login();
+    String course=course(student), root="/api/courses/"+course, tree=root+"/chapters";
+    String first=key(), second=key();
+    for (String chapter : List.of(first,second))
+      mvc.perform(as(student,body(put(tree+"/"+chapter),Map.of("title",chapter)))).andExpect(status().isOk());
+    mvc.perform(get(tree).session(stranger.session())).andExpect(status().isNotFound());
+    String id=data(mvc.perform(as(student,body(post(root+"/focuses"),Map.of("content","子网掩码","chapterId",first)))
+        .header("Idempotency-Key",key())).andExpect(status().isCreated()).andReturn()).path("id").asText();
+    mvc.perform(as(student,body(patch("/api/focuses/"+id),Map.of("masteryStatus","MASTERED","expectedVersion",1))))
+        .andExpect(status().isOk());
+    var move=put(tree+"/"+second+"/focuses/"+id);
+    mvc.perform(as(student,body(move,Map.of("expectedVersion",1)))).andExpect(status().isConflict());
+    mvc.perform(as(student,body(put(tree+"/"+second+"/focuses/"+id),Map.of("expectedVersion",2)))).andExpect(status().isOk());
+    mvc.perform(get(tree).session(student.session())).andExpect(jsonPath("$.data.chapters[0].focuses").isEmpty())
+        .andExpect(jsonPath("$.data.chapters[1].focuses[0].mastery").value("MASTERED"))
+        .andExpect(jsonPath("$.data.unassigned").isEmpty());
+    mvc.perform(get(root+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(1))
+        .andExpect(jsonPath("$.data.focus.mastered").value(1));
+    mvc.perform(as(student,body(put(tree+"/order"),Map.of("previous",List.of(first,second),"next",List.of(second,first)))))
+        .andExpect(status().isOk());
+    mvc.perform(get(tree).session(student.session())).andExpect(jsonPath("$.data.chapters[0].id").value(second));
+  }
+
+  @Test
+  void chapterUploadsGroupByNumberAndAllowMaterialReassignment() throws Exception {
+    Client student=login();
+    String course=course(student), root="/api/courses/"+course, tree=root+"/chapters";
+    byte[] deck=MaterialFixtures.deck(true);
+    List<String> ids=new ArrayList<>();
+    for(String name:List.of("计网-第十章 路由.pptx","第2章 子网（上）.pptx","第二章 子网（下）.pptx","补充材料.pptx")) {
+      ids.add(data(mvc.perform(multipart(root+"/materials").file(new MockMultipartFile("file",name,"application/octet-stream",deck))
+          .session(student.session()).header(student.header(),student.token()).header("Idempotency-Key",key()))
+          .andExpect(status().isAccepted()).andReturn()).path("materialId").asText());
+    }
+    var chapters=data(mvc.perform(get(tree).session(student.session())).andReturn()).path("chapters");
+    assertThat(chapters.size()).isEqualTo(3);
+    assertThat(chapters.get(0).path("title").asText()).isEqualTo("第 2 章 · 子网");
+    assertThat(chapters.get(0).path("materials").size()).isEqualTo(2);
+    assertThat(chapters.get(2).path("title").asText()).isEqualTo("补充材料");
+    String first=chapters.get(0).path("id").asText(), last=chapters.get(2).path("id").asText();
+    mvc.perform(as(student,body(put(tree+"/"+first+"/materials/"+ids.get(3)),Map.of("previousChapterId",last)))).andExpect(status().isOk());
+    mvc.perform(as(student,body(put(tree+"/"+first+"/title"),Map.of("title","IP 子网","expectedTitle","第 2 章 · 子网")))).andExpect(status().isOk());
+    mvc.perform(get(tree).session(student.session())).andExpect(jsonPath("$.data.chapters[0].materials.length()").value(3))
+        .andExpect(jsonPath("$.data.chapters[0].title").value("IP 子网"));
+  }
+
+  @Test
   void courseProgressCountsCurrentLocationsAndKeepsMasteryIndependent() throws Exception {
     previewSuccess();
     Client student = login(), other = login();

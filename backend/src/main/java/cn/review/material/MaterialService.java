@@ -194,6 +194,7 @@ public class MaterialService {
                     file.getSize(),
                     validated.sha256(),
                     validated.slides().size());
+                cn.review.course.ChapterNaming.attach(db, course, id, displayName);
                 String original =
                     asset(
                         id,

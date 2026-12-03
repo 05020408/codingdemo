@@ -201,7 +201,11 @@ public class FocusService {
             Id.class,
             () -> {
               catalog.course(owner, course, true);
-              return new Id(insert(course, content, original));
+              String focus = insert(course, content, original);
+              if (input.chapterId() != null && db.update(
+                  "UPDATE focus_items SET chapter_id=? WHERE id=? AND EXISTS (SELECT 1 FROM course_chapters WHERE id=? AND course_id=?)",
+                  input.chapterId(), focus, input.chapterId(), course) != 1) throw ApiException.missing();
+              return new Id(focus);
             });
     return get(owner, result.id());
   }
@@ -558,7 +562,9 @@ public class FocusService {
     return id;
   }
 
-  public record Create(String content, String originalInput) {}
+  public record Create(String content, String originalInput, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String chapterId) {
+    public Create(String content, String originalInput) { this(content,originalInput,null); }
+  }
 
   public record Batch(List<String> items, String originalInput) {}
 

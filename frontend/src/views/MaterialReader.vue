@@ -51,6 +51,7 @@ const returnLocation = computed(() => summaryReturn.value ?? (returnToPractice.v
     : returnToNotes.value ? { tab: "notes", notePage: route.query.notePage, noteQ: route.query.noteQ }
     : route.query.from === "questions" ? { tab: "questions", book: route.query.book, qId: route.query.qId, qPage: route.query.qPage,
         qOrigin: route.query.qOrigin, qFocus: route.query.qFocus, qMaterial: route.query.qMaterial }
+    : route.query.from === "chapters" ? { tab: "chapters" }
     : route.query.from === "history" ? { tab: "chat", chat: route.query.chat } : { tab: "materials" },
 })));
 let disposed = false, generation = 0, saveChain = Promise.resolve();

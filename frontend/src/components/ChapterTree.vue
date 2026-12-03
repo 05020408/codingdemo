@@ -1,0 +1,195 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { message, request } from "../api";
+
+interface Source { material: string; name: string; page: number; readable: boolean; chapter: string }
+interface Focus { id: string; content: string; mastery: string; version: number; pages: Source[] }
+interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
+interface Tree { chapters: Chapter[]; unassigned: Focus[] }
+const props = defineProps<{ courseId: string }>();
+const base = "/api/courses/" + props.courseId;
+const path = base + "/chapters";
+const storageKey = "chapter-tree:" + props.courseId;
+const data = ref<Tree>(), error = ref(""), busy = ref(false), managing = ref(false);
+const open = ref<string[]>([]), adding = ref(""), text = ref(""), editing = ref(""), title = ref("");
+let focusRequest = {chapter:"", content:"", key:""};
+let newChapterId = "";
+const labels: Record<string,string> = { NOT_STARTED:"未开始", IN_PROGRESS:"复习中", UNFAMILIAR:"不熟悉", MASTERED:"已掌握" };
+const groups = computed<Chapter[]>(() => {
+  if (!data.value) return [];
+  const { chapters, unassigned } = data.value;
+  return unassigned.length ? [...chapters, { id:"pending", title:"待归章的重点", materials:[], focuses:unassigned }] : chapters;
+});
+function remember() {
+  try { localStorage.setItem(storageKey, JSON.stringify(open.value)); } catch { /* optional storage */ }
+}
+function toggle(id: string) {
+  open.value = open.value.includes(id) ? open.value.filter(x=>x!==id) : [...open.value,id];
+  remember();
+}
+async function load() {
+  const initial = !data.value;
+  const result = await request<Tree>(path);
+  data.value = result;
+  if (initial) {
+    const first = result.chapters.find(c=>c.focuses.some(f=>f.mastery==="IN_PROGRESS")) ?? groups.value[0];
+    open.value = first ? [first.id] : [];
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
+      if (Array.isArray(saved)) open.value = saved.filter(id=>groups.value.some(c=>c.id===id));
+    } catch { /* use the initial chapter */ }
+    remember();
+  }
+}
+async function run(action: ()=>Promise<unknown>, after?: ()=>void) {
+  if (busy.value) return;
+  error.value=""; busy.value=true;
+  try { await action(); after?.(); await load(); }
+  catch (e) { error.value=message(e); try { await load(); } catch { /* preserve the original error */ } }
+  finally { busy.value=false; }
+}
+async function refresh() {
+  try { error.value=""; await load(); } catch(e) { error.value=message(e); }
+}
+onMounted(refresh);
+function value(event: Event) { return (event.target as HTMLSelectElement).value; }
+function mastery(f: Focus, event: Event) {
+  const select=event.target as HTMLSelectElement, next=select.value;
+  select.value=f.mastery;
+  void run(()=>request("/api/focuses/"+f.id,"PATCH",{masteryStatus:next,expectedVersion:f.version}));
+}
+function move(kind: "focuses"|"materials", id: string, from: string, event: Event, version?: number) {
+  const select=event.target as HTMLSelectElement, to=value(event);
+  select.value=from;
+  if (to) void run(()=>request(path+"/"+to+"/"+kind+"/"+id,"PUT",{previousChapterId:from,expectedVersion:version}));
+}
+function enterFocus(id: string) { adding.value=id; text.value=""; focusRequest.key=""; }
+function addFocus(id: string) {
+  const content=text.value.trim();
+  if (!content) return;
+  if (!focusRequest.key || focusRequest.chapter!==id || focusRequest.content!==content)
+    focusRequest={chapter:id,content,key:crypto.randomUUID()};
+  void run(()=>request(base+"/focuses","POST",{content,chapterId:id},focusRequest.key),()=>{adding.value="";text.value="";});
+}
+function edit(id: string, name: string) {
+  editing.value=id;
+  title.value=name;
+  if(id==="new") newChapterId=crypto.randomUUID();
+}
+function saveTitle() {
+  const name=title.value.trim();
+  if(!name) return;
+  const existing=data.value?.chapters.find(c=>c.id===editing.value);
+  const id=existing?.id ?? newChapterId;
+  void run(()=>request(path+"/"+id+(existing?"/title":""),"PUT",{title:name,expectedTitle:existing?.title}),()=>{
+    editing.value="";
+    if(!existing && !open.value.includes(id)) toggle(id);
+  });
+}
+function shift(index: number, step: number) {
+  const previous=data.value!.chapters.map(c=>c.id), next=[...previous];
+  next.splice(index+step,0,next.splice(index,1)[0]!);
+  void run(()=>request(path+"/order","PUT",{previous,next}));
+}
+function manage() { managing.value=!managing.value; editing.value=""; adding.value=""; }
+function reader(page: Source) { return {path:"/materials/"+page.material+"/read",query:{page:String(page.page),from:"chapters"}}; }
+</script>
+
+<template>
+  <section class="chapter-tree" aria-labelledby="chapters-heading">
+    <header class="tree-header"><h2 id="chapters-heading">章节复习树</h2>
+      <button v-if="data" class="button secondary" :disabled="busy" @click="manage">{{ managing ? '完成管理' : '管理章节' }}</button>
+    </header>
+    <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="refresh">刷新</button></p>
+    <p v-if="!data && !error" role="status">正在读取章节…</p>
+    <template v-if="data">
+      <div v-if="managing" class="chapter-tools">
+        <button class="text-button" :disabled="busy" @click="edit('new','')">＋ 新建章节</button>
+      </div>
+      <form v-if="editing" class="edit-form" @submit.prevent="saveTitle">
+        <label>章节名称 <input v-model="title" required maxlength="200" autofocus /></label>
+        <button class="button primary" :disabled="busy || !title.trim()">保存</button>
+        <button type="button" class="text-button" @click="editing=''">取消</button>
+      </form>
+      <div v-if="!groups.length" class="state-panel">
+        <p>上传课件后，可在这里按章复习。</p>
+        <RouterLink class="button secondary" :to="{query:{tab:'materials'}}">去上传课件</RouterLink>
+      </div>
+      <div v-for="(chapter,index) in groups" :key="chapter.id" class="branch">
+        <div class="chapter-line">
+          <button class="chapter-toggle" :aria-expanded="open.includes(chapter.id)" :aria-controls="'branch-'+chapter.id" @click="toggle(chapter.id)">
+            <span class="chevron" aria-hidden="true">{{ open.includes(chapter.id) ? '▾' : '▸' }}</span>
+            <strong>{{ chapter.title }}</strong>
+            <span class="chapter-count">{{ chapter.id==='pending' ? chapter.focuses.length+' 项' : chapter.focuses.length ? '已掌握 '+chapter.focuses.filter(f=>f.mastery==='MASTERED').length+' / '+chapter.focuses.length : '暂无重点' }}</span>
+          </button>
+          <div v-if="managing && chapter.id!=='pending'" class="row-actions">
+            <button class="text-button" :disabled="busy" @click="edit(chapter.id,chapter.title)">改名</button>
+            <button class="text-button" :disabled="busy || index===0" @click="shift(index,-1)">上移</button>
+            <button class="text-button" :disabled="busy || index===data.chapters.length-1" @click="shift(index,1)">下移</button>
+          </div>
+        </div>
+        <div v-show="open.includes(chapter.id)" :id="'branch-'+chapter.id" class="leaves">
+          <div v-if="managing" v-for="m in chapter.materials" :key="m.id" class="leaf material">
+            <span>{{ m.name }}</span><label>所属章节 <select :value="chapter.id" :disabled="busy" @change="move('materials',m.id,chapter.id,$event)">
+              <option v-for="c in data.chapters" :key="c.id" :value="c.id">{{ c.title }}</option>
+            </select></label>
+          </div>
+          <div v-for="f in chapter.focuses" :key="f.id" class="leaf">
+            <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">{{ f.content }}</RouterLink>
+            <select :aria-label="f.content+' 掌握状态'" :value="f.mastery" :class="{mastered:f.mastery==='MASTERED'}" :disabled="busy" @change="mastery(f,$event)">
+              <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
+            </select>
+            <template v-if="f.pages.length===1 && f.pages[0]">
+              <RouterLink v-if="f.pages[0].readable" :title="f.pages[0].name" :to="reader(f.pages[0])">第 {{ f.pages[0].page }} 页 ↗</RouterLink>
+              <span v-else class="muted">第 {{ f.pages[0].page }} 页 · 预览未就绪</span>
+            </template>
+            <details v-else-if="f.pages.length"><summary>已确认 {{ f.pages.length }} 页</summary>
+              <div v-for="page in f.pages" :key="page.material+':'+page.page">
+                <RouterLink v-if="page.readable" :to="reader(page)">{{ page.name }} · 第 {{ page.page }} 页 ↗</RouterLink>
+                <span v-else>{{ page.name }} · 第 {{ page.page }} 页 · 预览未就绪</span>
+              </div>
+            </details>
+            <label v-if="managing || chapter.id==='pending'" class="assign">归入章节
+              <select :value="chapter.id" :disabled="busy" @change="move('focuses',f.id,chapter.id,$event,f.version)">
+                <option v-if="chapter.id==='pending'" disabled value="pending">选择章节</option>
+                <option v-for="c in data.chapters" :key="c.id" :value="c.id">{{ c.title }}</option>
+              </select>
+            </label>
+          </div>
+          <template v-if="chapter.id!=='pending'">
+            <form v-if="adding===chapter.id" class="edit-form" @submit.prevent="addFocus(chapter.id)">
+              <input v-model="text" aria-label="重点内容" required maxlength="2000" placeholder="输入本章复习重点" autofocus />
+              <button class="button primary" :disabled="busy || !text.trim()">添加</button>
+              <button type="button" class="text-button" @click="adding=''">取消</button>
+            </form>
+            <button v-else class="text-button add-focus" @click="enterFocus(chapter.id)">＋ 添加重点</button>
+          </template>
+        </div>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.chapter-tree {max-width:76rem;margin:1rem auto 2rem;padding:clamp(1rem,2vw,1.8rem);background:white;border:1px solid var(--line);border-radius:12px}
+.tree-header,.chapter-line,.row-actions,.edit-form,.leaf {display:flex;align-items:center;gap:.8rem}
+.tree-header {justify-content:space-between;margin-bottom:1rem}
+.tree-header h2 {margin:0;font-size:1.35rem}
+.chapter-tools,.edit-form {margin:.65rem 0}
+.branch {border-top:1px solid var(--line)}
+.chapter-toggle {background:transparent;border:0;color:inherit;display:flex;align-items:center;gap:.7rem;min-width:0;flex:1;padding:1rem .25rem;text-align:left;cursor:pointer}
+.chapter-toggle strong,.focus-name {overflow-wrap:anywhere}
+.chapter-count {margin-left:auto;white-space:nowrap;color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
+.chevron,.mastered {color:var(--teal)}
+.leaves {margin:0 0 .85rem .65rem;padding-left:1.25rem;border-left:2px solid var(--line)}
+.leaf,.edit-form {flex-wrap:wrap;padding:.45rem 0}
+.leaf {font-size:.9rem}
+.focus-name,.material>span {flex:1 1 16rem;color:inherit}
+select,input {max-width:100%;font:inherit}
+.edit-form input {min-width:14rem}
+.leaf select {border:1px solid var(--line);border-radius:.35rem;padding:.25rem;background:white}
+.leaf summary,.add-focus {cursor:pointer;color:var(--accent)}
+.leaf details {max-width:100%;overflow-wrap:anywhere}
+.leaf details div {margin:.4rem 0}
+.assign,.material label {font-size:.8rem;color:var(--muted)}
+</style>
