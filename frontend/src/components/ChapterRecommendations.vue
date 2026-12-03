@@ -24,7 +24,7 @@ async function open() {
 onMounted(open);
 async function generate() {
   busy.value=true; error.value=""; notice.value="";
-  try {data.value=await request<Preview>(path+"/generate","POST");raw.value=false;selected.value=[];}
+  try {data.value=await request<Preview>(path+"/generate","POST");raw.value=false;selected.value=[];notice.value="提炼完成，重点已同步到章节树";emit("applied");}
   catch(e){error.value=message(e);raw.value=true;} finally{busy.value=false;}
 }
 function switchMode(){raw.value=!raw.value;selected.value=[];notice.value="";}
@@ -55,14 +55,15 @@ async function apply() {
         <RouterLink v-if="!data.materials.length" :to="{query:{tab:'materials'}}">去上传课件</RouterLink>
       </p>
       <div v-if="ready" class="controls">
-        <button v-if="!data.cached" class="button secondary" :disabled="busy" @click="generate">用 DeepSeek 提炼</button>
+        <button v-if="!data.cached" class="button secondary" :disabled="busy" @click="generate">用 DeepSeek 提炼并加入</button>
         <button v-else class="text-button" :disabled="busy" @click="switchMode">{{ raw ? '查看精简推荐' : '查看原始清单' }}</button>
         <span class="muted">{{ items?.length ?? 0 }} 条</span>
       </div>
       <p v-if="ready && !items?.length && raw" class="muted">当前摘要没有复习清单，可从正文提炼。</p>
       <div class="choices">
         <div v-for="item in items" :key="item.key" class="choice">
-          <label><input type="checkbox" v-model="selected" :value="item.key" :disabled="busy || item.added" /> {{ item.text }}</label>
+          <label v-if="raw"><input type="checkbox" v-model="selected" :value="item.key" :disabled="busy || item.added" /> {{ item.text }}</label>
+          <span v-else>{{ item.text }}</span>
           <span v-if="item.added" class="muted">已加入</span>
           <small v-else-if="item.similar">相近重点：{{ item.similar }}</small>
           <details><summary>查看依据</summary>
@@ -73,7 +74,7 @@ async function apply() {
           </details>
         </div>
       </div>
-      <footer v-if="items?.length"><button class="button primary" :disabled="busy || !selected.length" @click="apply">加入选中的重点{{selected.length?'（'+selected.length+'）':''}}</button></footer>
+      <footer v-if="raw && items?.length"><button class="button primary" :disabled="busy || !selected.length" @click="apply">加入选中的重点{{selected.length?'（'+selected.length+'）':''}}</button></footer>
     </template>
     <p v-if="notice" role="status">{{notice}}</p>
   </section>

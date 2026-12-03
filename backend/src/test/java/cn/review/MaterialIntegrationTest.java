@@ -35,6 +35,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class MaterialIntegrationTest {
+  @Autowired cn.review.summary.ChapterRecommendations chapterRecommendations;
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
   @Autowired JdbcTemplate db;
@@ -791,7 +792,7 @@ class MaterialIntegrationTest {
   }
 
   @Test
-  void chapterRecommendationsPreviewCacheAndApplyWithoutResettingMastery() throws Exception {
+  void chapterRecommendationsPublishOnceWithoutResettingMastery() throws Exception {
     Client student=login(), stranger=login();
     String course=course(student), base="/api/courses/"+course;
     String material=upload(student,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
@@ -811,9 +812,9 @@ class MaterialIntegrationTest {
     var ideas=data(mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(status().isOk()).andReturn());
     mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(jsonPath("$.data.cached").value(true));
     verify(quizAi,times(1)).complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any());
-    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(0));
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(1));
     var selected=Map.of("snapshot",ideas.path("snapshot").asText(),"refined",true,"keys",List.of(ideas.at("/recommendations/0/key").asText()));
-    mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(1));
+    mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(0));
     var focus=data(mvc.perform(get(base+"/chapters").session(student.session())).andReturn()).at("/chapters/0/focuses/0");
     assertThat(focus.path("sources").size()).isEqualTo(2);
     mvc.perform(as(student,body(patch("/api/focuses/"+focus.path("id").asText()),Map.of("masteryStatus","MASTERED","expectedVersion",1))))
@@ -821,6 +822,21 @@ class MaterialIntegrationTest {
     mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(0));
     var raw=Map.of("snapshot",initial.path("snapshot").asText(),"refined",false,"keys",List.of(initial.at("/checklist/0/key").asText()));
     mvc.perform(as(student,body(post(endpoint+"/apply"),raw))).andExpect(jsonPath("$.data").value(1));
+    // An older installation can have a cached batch with only some recommendations already added.
+    db.update("""
+        UPDATE chapter_recommendations SET published=FALSE,
+        suggestions=JSON_ARRAY_APPEND(suggestions,'$',JSON_OBJECT('text','区分两类地址','refs',JSON_ARRAY(1)))
+        WHERE chapter_id=?
+        """,chapter);
+    chapterRecommendations.publishExistingRecommendations();
+    chapterRecommendations.publishExistingRecommendations();
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(3))
+        .andExpect(jsonPath("$.data.focus.mastered").value(1));
+    String extra=db.queryForObject("SELECT id FROM focus_items WHERE course_id=? AND content='区分两类地址'",String.class,course);
+    mvc.perform(as(student,delete("/api/focuses/"+extra+"?expectedVersion=1")).header("Idempotency-Key",key()))
+        .andExpect(status().is2xxSuccessful());
+    mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(status().isOk());
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(2));
     db.update("UPDATE material_summaries SET current_version_id=NULL WHERE material_id=?",material);
     mvc.perform(as(student,body(post(endpoint+"/apply"),raw))).andExpect(status().isConflict());
     mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.mastered").value(1));
