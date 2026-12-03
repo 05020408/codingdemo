@@ -95,6 +95,11 @@ public class FocusService {
     if (!prior.isEmpty()) return prior.get(0);
     String id = insert(course, ApiException.text(content, "重点内容", 1, 2000), content);
     db.update("UPDATE focus_items SET summary_version_id=?,summary_item_no=? WHERE id=?", version, item, id);
+    addSummaryPages(owner, course, id, material, sourceIds);
+    return id;
+  }
+
+  public void addSummaryPages(String owner, String course, String id, String material, List<String> sourceIds) {
     var focus = row(owner, id, false);
     int linked = 0;
     for (String slide : sourceIds) {
@@ -111,7 +116,6 @@ public class FocusService {
       }
     }
     if (linked > 0) db.update("UPDATE focus_items SET match_status='MATCHED',locate_method='SUMMARY' WHERE id=?", id);
-    return id;
   }
 
   Row lock(String owner, String id) {
@@ -330,6 +334,7 @@ public class FocusService {
           version(row, expected);
           cancel(id);
           db.update("DELETE FROM focus_slide_links WHERE focus_id=?", id);
+          db.update("DELETE FROM chapter_focus_sources WHERE focus_id=?", id);
           db.update(
               "UPDATE focus_items SET"
                   + " content='',original_input=NULL,summary_version_id=NULL,summary_item_no=NULL,last_scope=NULL,locate_warnings=NULL,error_code=NULL,error_message=NULL,deleted_at=CURRENT_TIMESTAMP(3),row_version=row_version+1"

@@ -488,6 +488,7 @@ public class MaterialPipeline {
                       "SELECT id FROM materials WHERE course_id=?", String.class, claim.course())
                   : List.of(claim.target());
           for (String id : ids) {
+            db.update("DELETE FROM chapter_recommendations WHERE JSON_CONTAINS(materials,JSON_QUOTE(?))",id);
             db.queryForList("SELECT id FROM materials WHERE id=? FOR UPDATE", id);
             materials.cancel(id);
             db.update(

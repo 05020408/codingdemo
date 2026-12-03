@@ -791,6 +791,42 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void chapterRecommendationsPreviewCacheAndApplyWithoutResettingMastery() throws Exception {
+    Client student=login(), stranger=login();
+    String course=course(student), base="/api/courses/"+course;
+    String material=upload(student,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
+    String chapter=db.queryForObject("SELECT chapter_id FROM materials WHERE id=?",String.class,material);
+    String endpoint=base+"/chapters/"+chapter+"/recommendations", version=key();
+    String markdown="## 复习清单\n\n- 求网络地址\n- 求广播地址\n\n## 例题\n\n按位与得到网络地址。";
+    db.update("""
+        INSERT INTO material_summary_versions(id,material_id,version_no,origin,status,base_head_version,source_fingerprint,source_snapshot,total_pages,empty_pages,markdown)
+        VALUES(?,?,1,'USER','SUCCEEDED',0,REPEAT('0',64),JSON_ARRAY(),1,0,?)
+        """,version,material,markdown);
+    db.update("INSERT INTO material_summaries(material_id,current_version_id) VALUES(?,?)",material,version);
+    mvc.perform(get(endpoint).session(stranger.session())).andExpect(status().isNotFound());
+    var initial=data(mvc.perform(get(endpoint).session(student.session())).andExpect(status().isOk()).andReturn());
+    assertThat(initial.path("checklist").size()).isEqualTo(2);
+    when(quizAi.complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any()))
+        .thenAnswer(call->((ReaderAiClient.Validator<?>)call.getArgument(7)).validate("{\"items\":[{\"text\":\"计算地址块的两个端点\",\"refs\":[0,1]}]}"));
+    var ideas=data(mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(status().isOk()).andReturn());
+    mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(jsonPath("$.data.cached").value(true));
+    verify(quizAi,times(1)).complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any());
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(0));
+    var selected=Map.of("snapshot",ideas.path("snapshot").asText(),"refined",true,"keys",List.of(ideas.at("/recommendations/0/key").asText()));
+    mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(1));
+    var focus=data(mvc.perform(get(base+"/chapters").session(student.session())).andReturn()).at("/chapters/0/focuses/0");
+    assertThat(focus.path("sources").size()).isEqualTo(2);
+    mvc.perform(as(student,body(patch("/api/focuses/"+focus.path("id").asText()),Map.of("masteryStatus","MASTERED","expectedVersion",1))))
+        .andExpect(status().isOk());
+    mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(0));
+    var raw=Map.of("snapshot",initial.path("snapshot").asText(),"refined",false,"keys",List.of(initial.at("/checklist/0/key").asText()));
+    mvc.perform(as(student,body(post(endpoint+"/apply"),raw))).andExpect(jsonPath("$.data").value(1));
+    db.update("UPDATE material_summaries SET current_version_id=NULL WHERE material_id=?",material);
+    mvc.perform(as(student,body(post(endpoint+"/apply"),raw))).andExpect(status().isConflict());
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.mastered").value(1));
+  }
+
+  @Test
   void chapterTreePreservesFocusWhenMovingAndChecksCourseOwnership() throws Exception {
     Client student=login(), stranger=login();
     String course=course(student), root="/api/courses/"+course, tree=root+"/chapters";

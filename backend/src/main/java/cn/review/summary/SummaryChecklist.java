@@ -43,10 +43,10 @@ public class SummaryChecklist {
     return items;
   }
 
-  private record Source(String course, String material, List<String> items,
+  record Source(String course, String material, List<String> items,
       Map<String,List<String>> sources, Map<String,Integer> pages) {}
 
-  private Source read(String owner, String version, boolean lock) {
+  Source read(String owner, String version, boolean lock) {
     var row = summaries.row(owner, version, lock);
     if (!"SUCCEEDED".equals(row.get("status"))) throw ApiException.conflict();
     String material = (String)row.get("material_id");

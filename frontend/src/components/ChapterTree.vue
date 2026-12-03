@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { message, request } from "../api";
+import ChapterRecommendations from "./ChapterRecommendations.vue";
 
 interface Source { material: string; name: string; page: number; readable: boolean; chapter: string }
-interface Focus { id: string; content: string; mastery: string; version: number; pages: Source[] }
+interface Focus { id: string; content: string; mastery: string; version: number; pages: Source[]; sources: {material:string;name:string;version:string;number:number;text:string}[] }
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
@@ -11,6 +12,7 @@ const base = "/api/courses/" + props.courseId;
 const path = base + "/chapters";
 const storageKey = "chapter-tree:" + props.courseId;
 const data = ref<Tree>(), error = ref(""), busy = ref(false), managing = ref(false);
+const picking = ref("");
 const open = ref<string[]>([]), adding = ref(""), text = ref(""), editing = ref(""), title = ref("");
 let focusRequest = {chapter:"", content:"", key:""};
 let newChapterId = "";
@@ -149,6 +151,12 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
                 <span v-else>{{ page.name }} · 第 {{ page.page }} 页 · 预览未就绪</span>
               </div>
             </details>
+            <details v-if="f.sources?.length"><summary>摘要依据</summary>
+              <div v-for="(source,index) in f.sources" :key="index">
+                <RouterLink :to="{path:'/materials/'+source.material+'/summary',query:{version:source.version}}">{{ source.name }} · v{{ source.number }}</RouterLink>
+                <p>{{ source.text }}</p>
+              </div>
+            </details>
             <label v-if="managing || chapter.id==='pending'" class="assign">归入章节
               <select :value="chapter.id" :disabled="busy" @change="move('focuses',f.id,chapter.id,$event,f.version)">
                 <option v-if="chapter.id==='pending'" disabled value="pending">选择章节</option>
@@ -163,6 +171,8 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
               <button type="button" class="text-button" @click="adding=''">取消</button>
             </form>
             <button v-else class="text-button add-focus" @click="enterFocus(chapter.id)">＋ 添加重点</button>
+            <button v-if="picking!==chapter.id" class="text-button" @click="picking=chapter.id">从摘要提炼重点</button>
+            <ChapterRecommendations v-if="picking===chapter.id" :course="courseId" :chapter="chapter.id" @close="picking=''" @applied="refresh" />
           </template>
         </div>
       </div>

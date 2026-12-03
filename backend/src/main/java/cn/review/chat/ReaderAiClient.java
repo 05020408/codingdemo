@@ -278,7 +278,7 @@ public class ReaderAiClient {
                 job,
                 scene,
                 model,
-                List.of("SUMMARY_OUTLINE", "SUMMARY_TOPIC").contains(scene) ? "summary-v3"
+                scene.equals("CHAPTER_FOCUS") ? "chapter-focus-v1" : List.of("SUMMARY_OUTLINE", "SUMMARY_TOPIC").contains(scene) ? "summary-v3"
                     : scene.startsWith("SUMMARY_") ? "summary-v2" : scene.startsWith("FOCUS_QUIZ") ? "focus-quiz-v1" : scene.startsWith("MATERIAL_QUIZ") ? "material-quiz-v1" : "reader-v2",
                 fingerprint,
                 LocalDate.now(ZoneId.of("Asia/Shanghai")));

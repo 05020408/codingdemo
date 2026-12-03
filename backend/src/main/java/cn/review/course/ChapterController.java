@@ -21,7 +21,8 @@ public class ChapterController {
   record Chapter(String id,String title,List<Material> materials,List<Focus> focuses) {}
   record Material(String id,String name) {}
   record Page(String material,String name,int page,boolean readable,String chapter) {}
-  record Focus(String id,String content,String mastery,long version,List<Page> pages) {}
+  record SummarySource(String material,String name,String version,int number,String text) {}
+  record Focus(String id,String content,String mastery,long version,List<Page> pages,List<SummarySource> sources) {}
   record Tree(Collection<Chapter> chapters,List<Focus> unassigned) {}
   record Rename(String title,String expectedTitle) {}
   record Reorder(List<String> previous,List<String> next) {}
@@ -55,6 +56,15 @@ public class ChapterController {
         """,(RowCallbackHandler)r->references.computeIfAbsent(r.getString("focus_id"),k->new ArrayList<>())
           .add(new Page(r.getString("id"),r.getString("display_name"),r.getInt("page_no"),r.getBoolean("readable"),r.getString("chapter_id"))),course);
     List<Focus> unassigned=new ArrayList<>();
+    Map<String,List<SummarySource>> sources=new HashMap<>();
+    db.query("""
+        SELECT f.id,m.id,m.display_name,v.id,v.version_no,x.evidence FROM chapter_focus_sources x
+        JOIN focus_items f ON f.id=x.focus_id JOIN material_summary_versions v ON v.id=x.version_id
+        JOIN materials m ON m.id=v.material_id AND m.course_id=f.course_id
+        WHERE f.course_id=? AND f.deleted_at IS NULL AND m.status='ACTIVE'
+        ORDER BY m.display_name,v.version_no,x.source_no
+        """,(RowCallbackHandler)r->sources.computeIfAbsent(r.getString(1),k->new ArrayList<>())
+            .add(new SummarySource(r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getString(6))),course);
     db.query("""
         SELECT f.id,f.content,f.mastery_status,f.row_version,f.chapter_id,m.chapter_id AS summary_chapter
         FROM focus_items f LEFT JOIN material_summary_versions v ON v.id=f.summary_version_id
@@ -70,7 +80,7 @@ public class ChapterController {
             if(first!=null && pages.stream().allMatch(p->first.equals(p.chapter()))) chapter=first;
           }
           var group=chapters.get(chapter);
-          (group==null ? unassigned : group.focuses()).add(new Focus(id,r.getString("content"),r.getString("mastery_status"),r.getLong("row_version"),pages));
+          (group==null ? unassigned : group.focuses()).add(new Focus(id,r.getString("content"),r.getString("mastery_status"),r.getLong("row_version"),pages,sources.getOrDefault(id,List.of())));
         },course);
     return Api.ok(new Tree(chapters.values(),unassigned),req);
   }
