@@ -3,10 +3,8 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
-import AppIcon from "./AppIcon.vue";
 
-interface Source { material: string; name: string; page: number; readable: boolean; chapter: string }
-interface Focus { id: string; content: string; mastery: string; version: number; pages: Source[] }
+interface Focus { id: string; content: string; mastery: string; version: number }
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
@@ -17,7 +15,6 @@ const storageKey = "chapter-tree:" + props.courseId;
 const data = ref<Tree>(), error = ref(""), busy = ref(false), managing = ref(false);
 const picking = ref("");
 const open = ref<string[]>([]), adding = ref(""), text = ref(""), editing = ref(""), title = ref("");
-const expandedPages = ref<Record<string, boolean>>({});
 let focusRequest = {chapter:"", content:"", key:""};
 let newChapterId = "";
 const labels: Record<string,string> = { NOT_STARTED:"未开始", IN_PROGRESS:"复习中", UNFAMILIAR:"不熟悉", MASTERED:"已掌握" };
@@ -106,7 +103,6 @@ function shift(index: number, step: number) {
   void run(()=>request(path+"/order","PUT",{previous,next}));
 }
 function manage() { managing.value=!managing.value; editing.value=""; adding.value=""; }
-function reader(page: Source) { return {path:"/materials/"+page.material+"/read",query:{page:String(page.page),from:"chapters"}}; }
 </script>
 
 <template>
@@ -153,27 +149,13 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
             </select></label>
           </div>
           <div v-if="chapter.focuses.length" class="focus-columns" aria-hidden="true">
-            <span>重点内容</span><span>掌握状态</span><span>课件定位</span>
+            <span>重点内容</span><span>掌握状态</span>
           </div>
           <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf focus-row">
             <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">{{ f.content }}</RouterLink>
             <select class="mastery-select" :data-status="f.mastery" :aria-label="f.content+' 掌握状态'" :value="f.mastery" :disabled="busy" @change="mastery(f,$event)">
               <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
             </select>
-            <template v-if="f.pages.length===1 && f.pages[0]">
-              <RouterLink v-if="f.pages[0].readable" class="page-reference reference-action" :title="f.pages[0].name" :to="reader(f.pages[0])"><AppIcon name="file" :size="15" />第 {{ f.pages[0].page }} 页</RouterLink>
-              <span v-else class="page-reference muted">第 {{ f.pages[0].page }} 页 · 预览未就绪</span>
-            </template>
-            <button v-else-if="f.pages.length" type="button" class="page-reference reference-action"
-              :aria-expanded="!!expandedPages[f.id]" :aria-controls="'pages-'+f.id" @click="expandedPages[f.id] = !expandedPages[f.id]">
-              已确认 {{ f.pages.length }} 页<AppIcon class="disclosure-arrow" name="chevron" :size="13" />
-            </button>
-            <div v-if="f.pages.length > 1" v-show="expandedPages[f.id]" class="reference-panel" :id="'pages-'+f.id">
-              <div v-for="page in f.pages" :key="page.material+':'+page.page">
-                <RouterLink v-if="page.readable" :to="reader(page)">{{ page.name }} · 第 {{ page.page }} 页 ↗</RouterLink>
-                <span v-else>{{ page.name }} · 第 {{ page.page }} 页 · 预览未就绪</span>
-              </div>
-            </div>
             <label v-if="managing || chapter.id==='pending'" class="assign">归入章节
               <select :value="chapter.id" :disabled="busy" @change="move('focuses',f.id,chapter.id,$event,f.version)">
                 <option v-if="chapter.id==='pending'" disabled value="pending">选择章节</option>
@@ -225,7 +207,7 @@ select,input {max-width:100%;font:inherit}
 .add-focus {cursor:pointer;color:var(--accent)}
 .focus-columns, .leaf.focus-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem 7.25rem;
+  grid-template-columns: minmax(0, 1fr) 6rem;
   align-items: center;
   gap: .5rem 1rem;
   padding: .6rem .5rem;
@@ -241,26 +223,6 @@ select,input {max-width:100%;font:inherit}
 .mastery-select[data-status="IN_PROGRESS"] { background: var(--accent-soft); color: var(--accent); border-color: #c8d3eb; }
 .mastery-select[data-status="MASTERED"] { background: #e9f5ef; color: #256853; border-color: #c3ddd1; }
 .mastery-select[data-status="UNFAMILIAR"] { background: #fff3df; color: #855716; border-color: #e7d3b5; }
-.page-reference { grid-column: 3; grid-row: 1; }
-.reference-action {
-  justify-self: start; display: inline-flex; align-items: center; gap: .3rem; min-height: 32px;
-  border: 0; border-radius: 5px; padding: .25rem .4rem; background: transparent;
-  color: var(--accent); font: inherit; font-size: .82rem; cursor: pointer;
-}
-.reference-action:hover, .reference-action[aria-expanded="true"] { background: var(--accent-soft); }
-.disclosure-arrow { transform: rotate(90deg); }
-.reference-action[aria-expanded="true"] .disclosure-arrow { transform: rotate(-90deg); }
-.reference-panel, .focus-row .assign { grid-column: 1 / -1; }
-.reference-panel { min-width: 0; border-inline-start: 3px solid #b3bed6; padding: .65rem 1rem; background: #f6f7fb; overflow-wrap: anywhere; }
-.reference-panel > div + div { margin-top: .55rem; }
-.reference-panel a { color: var(--accent); text-decoration: underline; text-underline-offset: .17em; }
-@media (max-width: 760px) {
-  .focus-columns { display: none; }
-  .leaf.focus-row { grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr); gap: .4rem; }
-  .focus-row .focus-name { grid-column: 1 / -1; }
-  .focus-row .mastery-select, .page-reference { grid-row: 2; }
-  .focus-row .mastery-select { grid-column: 1; }
-  .page-reference { grid-column: 2; }
-}
+.focus-row .assign { grid-column: 1 / -1; }
 .assign,.material label {font-size:.8rem;color:var(--muted)}
 </style>
