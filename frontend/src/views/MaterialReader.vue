@@ -41,7 +41,7 @@ const summaryReturn = computed(() => {
 });
 const returnLocation = computed(() => summaryReturn.value ?? (returnToPractice.value ? {
   path: `/courses/${material.value?.courseId}/${route.query.practiceKind === "SHORT" ? "short-practices" : "practices"}/${encodeURIComponent(String(route.query.practice))}`,
-  query: { step: route.query.step, book:route.query.book, wrongPage:route.query.wrongPage, wrongId:route.query.wrongId, qPage: route.query.qPage, qOrigin: route.query.qOrigin,
+  query: { resumeFrom: route.query.resumeFrom, wrongKind: route.query.wrongKind, step: route.query.step, book:route.query.book, wrongPage:route.query.wrongPage, wrongId:route.query.wrongId, qPage: route.query.qPage, qOrigin: route.query.qOrigin,
     qFocus: route.query.qFocus, qMaterial: route.query.qMaterial },
 } : ({
   path: `/courses/${material.value?.courseId}`,

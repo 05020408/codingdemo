@@ -59,16 +59,17 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1, active=TRUE,last_wrong_at=CUR
       """;
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public Listing list(String owner, String course, int page) {
+  public Listing list(String owner, String course, int page, QuestionBank.Kind kind) {
+    String filter=kind==null ? "" : kind.name();
     bank.course(owner, course, false);
     long[] totals =
         db.queryForObject(
-            "SELECT COUNT(*),COUNT(CASE WHEN NOT q.deleted AND q.kind='SINGLE' THEN 1 END),"
+            "SELECT COUNT(CASE WHEN ?='' OR q.kind=? THEN 1 END),COUNT(CASE WHEN NOT q.deleted AND q.kind='SINGLE' THEN 1 END),"
                 + "COUNT(CASE WHEN NOT q.deleted AND q.kind='SHORT' THEN 1 END) "
                 + ACTIVE
                 + " WHERE q.course_id=?",
             (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2), rs.getLong(3)},
-            course);
+            filter,filter,course);
     var items =
         db.query(
             """
@@ -80,7 +81,7 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1, active=TRUE,last_wrong_at=CUR
                 + ACTIVE
                 + """
                   JOIN question_versions v ON v.question_id=q.id AND v.version=q.version
-                  WHERE q.course_id=? ORDER BY m.last_wrong_at DESC,q.id LIMIT 20 OFFSET ?
+                  WHERE q.course_id=? AND (?='' OR q.kind=?) ORDER BY m.last_wrong_at DESC,q.id LIMIT 20 OFFSET ?
                   """,
             (rs, n) ->
                 new Item(
@@ -91,7 +92,7 @@ ON DUPLICATE KEY UPDATE wrong_count=wrong_count+1, active=TRUE,last_wrong_at=CUR
                     rs.getInt(5),
                     rs.getTimestamp(6).toInstant(),
                     rs.getBoolean(7),rs.getString(8)),
-            course,
+            course,filter,filter,
             offset(page, 20));
     return new Listing(items, totals[0], totals[1], totals[2]);
   }

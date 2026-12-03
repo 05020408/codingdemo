@@ -51,7 +51,7 @@ async function apply() {
     <template v-if="data">
       <p v-if="data.updated" class="muted">摘要已更新，可重新提炼重点。</p>
       <p v-if="ready < data.materials.length || !data.materials.length">本次可用摘要 {{ ready }} / {{ data.materials.length }} 份
-        <template v-for="m in data.materials" :key="m.id"><RouterLink v-if="!m.ready" :to="'/materials/'+m.id+'/summary'">{{ m.name }} · 去生成摘要</RouterLink></template>
+        <template v-for="m in data.materials" :key="m.id"><RouterLink v-if="!m.ready" :to="{path:'/materials/'+m.id+'/summary',query:{from:'chapters',returnChapter:chapter}}">{{ m.name }} · 去生成摘要</RouterLink></template>
         <RouterLink v-if="!data.materials.length" :to="{query:{tab:'materials'}}">去上传课件</RouterLink>
       </p>
       <div v-if="ready" class="controls">
@@ -68,7 +68,7 @@ async function apply() {
           <small v-else-if="item.similar">相近重点：{{ item.similar }}</small>
           <details><summary>查看依据</summary>
             <div v-for="(src,index) in item.sources" :key="index" class="source">
-              <RouterLink :to="{path:'/materials/'+src.material+'/summary',query:{version:src.version}}">{{ src.name }} · 摘要 v{{src.number}}</RouterLink>
+              <RouterLink :to="{path:'/materials/'+src.material+'/summary',query:{version:src.version,from:'chapters',returnChapter:chapter}}">{{ src.name }} · 摘要 v{{src.number}}</RouterLink>
               <p>{{src.text}}</p><RouterLink v-for="page in src.pages" :key="page" :to="{path:'/materials/'+src.material+'/read',query:{page,from:'chapters'}}">第 {{page}} 页 ↗ </RouterLink>
             </div>
           </details>

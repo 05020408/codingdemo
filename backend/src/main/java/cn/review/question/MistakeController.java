@@ -19,11 +19,12 @@ class MistakeController {
 
   @GetMapping
   Api<MistakeBook.Listing> list(
+      @RequestParam(required=false) QuestionBank.Kind kind,
       @PathVariable String course,
       @RequestParam(defaultValue = "1") int page,
       @AuthenticationPrincipal StudentPrincipal user,
       HttpServletRequest request) {
-    return Api.ok(book.list(user.id(), course, page), request);
+    return Api.ok(book.list(user.id(), course, page,kind), request);
   }
 
   @GetMapping("/{question}/attempts")

@@ -839,6 +839,20 @@ class MaterialIntegrationTest {
     mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(2));
     db.update("UPDATE material_summaries SET current_version_id=NULL WHERE material_id=?",material);
     mvc.perform(as(student,body(post(endpoint+"/apply"),raw))).andExpect(status().isConflict());
+    String revision=key();
+    db.update("""
+        INSERT INTO material_summary_versions(id,material_id,version_no,origin,status,base_head_version,source_fingerprint,source_snapshot,total_pages,empty_pages,markdown)
+        VALUES(?,?,2,'USER','SUCCEEDED',0,REPEAT('0',64),JSON_ARRAY(),1,0,?)
+        """,revision,material,markdown);
+    db.update("UPDATE material_summaries SET current_version_id=? WHERE material_id=?",revision,material);
+    String reply=json.writeValueAsString(Map.of("items",List.of(Map.of("target",focus.path("id").asText(),
+        "text","确定地址块的起止地址","refs",List.of(0)))));
+    doAnswer(call->((ReaderAiClient.Validator<?>)call.getArgument(7)).validate(reply))
+        .when(quizAi).complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any());
+    mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(status().isOk());
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM chapter_focus_sources WHERE version_id=? AND focus_id=?",
+        Integer.class,revision,focus.path("id").asText())).isEqualTo(1);
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(2));
     mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.mastered").value(1));
   }
 

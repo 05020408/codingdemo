@@ -44,6 +44,7 @@ const props = defineProps<{ courseId: string }>();
 const route = useRoute(),
   router = useRouter();
 const base = "/api/courses/" + encodeURIComponent(props.courseId) + "/mistakes";
+const kind=computed(()=>route.query.wrongKind==="SHORT" || route.query.wrongKind==="SINGLE" ? route.query.wrongKind : undefined);
 const page = computed(() => {
   const n = Number(route.query.wrongPage);
   return Number.isInteger(n) && n > 0 && n <= 1000000 ? n : 1;
@@ -71,6 +72,7 @@ function query(n: number, id?: string) {
   return {
     tab: "questions",
     book: "mistakes",
+    wrongKind: kind.value,
     wrongPage: n > 1 ? String(n) : undefined,
     wrongId: id || undefined,
   };
@@ -84,7 +86,7 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const result = await request<Listing>(base + "?page=" + page.value);
+    const result = await request<Listing>(base + "?page=" + page.value + (kind.value ? "&kind="+kind.value : ""));
     if (run !== listRun) return;
     const last = Math.max(1, Math.ceil(result.total / 20));
     if (page.value > last) {
@@ -179,7 +181,7 @@ async function dismiss(item: Mistake) {
     action.value = false;
   }
 }
-watch(page, load, { immediate: true });
+watch([page,kind], load, { immediate: true });
 watch(expanded, () => loadHistory(1), { immediate: true });
 onBeforeUnmount(() => {
   alive = false;
@@ -198,6 +200,11 @@ onBeforeUnmount(() => {
         >返回课程题库</RouterLink
       >
     </header>
+    <label v-if="listing" class="mistake-filter">题型
+      <select aria-label="错题题型" :value="kind || ''" @change="router.replace({query:{...query(1),wrongKind:($event.target as HTMLSelectElement).value || undefined}})">
+        <option value="">全部题型</option><option value="SINGLE">单选题</option><option value="SHORT">简答题</option>
+      </select>
+    </label>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <p v-if="error" class="error" role="alert">
       {{ error }} <button class="text-button" @click="load">刷新列表</button>
@@ -205,10 +212,11 @@ onBeforeUnmount(() => {
     <p v-if="loading" class="state-panel" role="status">正在读取错题…</p>
     <template v-else-if="listing">
       <p v-if="listing.total === 0" class="state-panel">
-        还没有错题。单选答错，或简答自评为“不会”“部分掌握”时，会自动收录。
+        {{ kind ? '当前题型暂无错题' : '暂无待巩固的错题' }}
       </p>
       <PracticeLauncher
-        v-if="listing.singleCount || listing.shortCount"
+        v-if="kind && (kind==='SHORT' ? listing.shortCount : listing.singleCount)"
+        :fixed-kind="kind"
         :course-id="courseId"
         mistakes-only
         origin=""

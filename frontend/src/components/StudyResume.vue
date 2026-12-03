@@ -36,7 +36,7 @@ function session(p:Practice,done=false):Action {
     detail:done?kind+"练习":`已完成 ${p.completed} / ${p.total} 题`+(p.draftPage?` · 第 ${p.draftPage} 题有草稿`:""),
     time:done||p.worked?Date.parse(p.time):0,
     to:{path:`/courses/${p.courseId}/${p.kind==="SHORT"?"short-practices":"practices"}/${p.id}`,
-      query:{step:!done && p.draftPage ? String(p.draftPage) : undefined,book:p.book||undefined,qOrigin:p.origin||undefined,qMaterial:p.material||undefined,qFocus:p.focus||undefined}}};
+      query:{resumeFrom:props.draftOnly?"progress":undefined,step:!done && p.draftPage ? String(p.draftPage) : undefined,book:p.book||undefined,qOrigin:p.origin||undefined,qMaterial:p.material||undefined,qFocus:p.focus||undefined}}};
 }
 const actions=computed(()=>{
   const d=data.value;

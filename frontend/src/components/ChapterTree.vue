@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
+import { useRoute } from "vue-router";
 import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
 
@@ -8,6 +9,7 @@ interface Focus { id: string; content: string; mastery: string; version: number;
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
+const route=useRoute();
 const base = "/api/courses/" + props.courseId;
 const path = base + "/chapters";
 const storageKey = "chapter-tree:" + props.courseId;
@@ -34,13 +36,19 @@ async function load() {
   const result = await request<Tree>(path);
   data.value = result;
   if (initial) {
-    const first = result.chapters.find(c=>c.focuses.some(f=>f.mastery==="IN_PROGRESS")) ?? groups.value[0];
-    open.value = first ? [first.id] : [];
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
       if (Array.isArray(saved)) open.value = saved.filter(id=>groups.value.some(c=>c.id===id));
     } catch { /* use the initial chapter */ }
-    remember();
+    const chapter=groups.value.find(c=>c.id===route.query.returnChapter);
+    if(chapter){
+      if(!open.value.includes(chapter.id)) open.value.push(chapter.id);
+      await nextTick();
+      const focus=chapter.focuses.find(f=>f.id===route.query.returnFocus);
+      const row=document.getElementById(focus ? "focus-"+focus.id : "branch-"+chapter.id);
+      if(focus) row?.querySelector("details.evidence")?.setAttribute("open","");
+      row?.scrollIntoView({block:"center"});
+    }
   }
 }
 async function run(action: ()=>Promise<unknown>, after?: ()=>void) {
@@ -136,7 +144,7 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
               <option v-for="c in data.chapters" :key="c.id" :value="c.id">{{ c.title }}</option>
             </select></label>
           </div>
-          <div v-for="f in chapter.focuses" :key="f.id" class="leaf">
+          <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf">
             <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">{{ f.content }}</RouterLink>
             <select :aria-label="f.content+' 掌握状态'" :value="f.mastery" :class="{mastered:f.mastery==='MASTERED'}" :disabled="busy" @change="mastery(f,$event)">
               <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
@@ -151,9 +159,9 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
                 <span v-else>{{ page.name }} · 第 {{ page.page }} 页 · 预览未就绪</span>
               </div>
             </details>
-            <details v-if="f.sources?.length"><summary>摘要依据</summary>
+            <details class="evidence" v-if="f.sources?.length"><summary>摘要依据</summary>
               <div v-for="(source,index) in f.sources" :key="index">
-                <RouterLink :to="{path:'/materials/'+source.material+'/summary',query:{version:source.version}}">{{ source.name }} · v{{ source.number }}</RouterLink>
+                <RouterLink :to="{path:'/materials/'+source.material+'/summary',query:{version:source.version,from:'chapters',returnChapter:chapter.id,returnFocus:f.id}}">{{ source.name }} · v{{ source.number }}</RouterLink>
                 <p>{{ source.text }}</p>
               </div>
             </details>

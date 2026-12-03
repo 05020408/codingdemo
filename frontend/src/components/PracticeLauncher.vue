@@ -9,6 +9,7 @@ const props = defineProps<{
   material: string;
   focus: string;
   mistakesOnly?: boolean;
+  fixedKind?: PracticeKind;
   favoritesOnly?: boolean;
   singleCount: number;
   shortCount: number;
@@ -18,7 +19,7 @@ const router = useRouter(),
 const size = ref(10),
   busy = ref(false),
   error = ref("");
-const kind = ref<PracticeKind>("SINGLE");
+const kind = ref<PracticeKind>(props.fixedKind ?? "SINGLE");
 const available = computed(() => (kind.value === "SINGLE" ? props.singleCount : props.shortCount));
 const label = computed(() => (kind.value === "SINGLE" ? "单选" : "简答"));
 watch([() => props.singleCount, () => props.shortCount], () => {
@@ -42,7 +43,7 @@ function location(id: string, mode: PracticeKind) {
   const { qOrigin, qFocus, qMaterial, qPage } = route.query;
   return {
     path: "/courses/" + props.courseId + (mode === "SHORT" ? "/short-practices/" : "/practices/") + id,
-    query: { qOrigin, qFocus, qMaterial, qPage, book:props.favoritesOnly ? "favorites" : undefined, ...(props.mistakesOnly ? {book:"mistakes", wrongPage:route.query.wrongPage} : {}) },
+    query: { qOrigin, qFocus, qMaterial, qPage, book:props.favoritesOnly ? "favorites" : undefined, ...(props.mistakesOnly ? {book:"mistakes", wrongKind:route.query.wrongKind,wrongPage:route.query.wrongPage} : {}) },
   };
 }
 async function start() {
@@ -104,7 +105,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="practice-launcher">
     <form v-if="shortCount || singleCount" @submit.prevent="start">
-      <div class="practice-field"><label for="practice-kind">题型</label>
+      <div v-if="!fixedKind" class="practice-field"><label for="practice-kind">题型</label>
       <select id="practice-kind" v-model="kind" :disabled="busy">
         <option value="SINGLE" :disabled="!singleCount">单选题（{{ singleCount }}）</option>
         <option value="SHORT" :disabled="!shortCount">简答题（{{ shortCount }}）</option>

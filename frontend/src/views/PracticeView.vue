@@ -28,6 +28,8 @@ const session = ref<Practice>(),
   choice = ref("");
 const bankFilters = computed(() => ({
   book: route.query.book === "mistakes" || route.query.book === "favorites" ? route.query.book : undefined,
+  resumeFrom: route.query.resumeFrom,
+  wrongKind: route.query.wrongKind,
   wrongPage: route.query.wrongPage,
   wrongId: route.query.wrongId,
   qOrigin: route.query.qOrigin,
@@ -195,8 +197,8 @@ onBeforeUnmount(() => {
   <section class="page-content practice-view">
     <RouterLink
       class="button secondary"
-      :to="{ path: '/courses/' + course, query: { tab: 'questions', ...bankFilters } }"
-      >{{bankFilters.book === "mistakes" ? "返回错题本" : bankFilters.book === "favorites" ? "返回我的收藏" : "返回课程题库"}}</RouterLink
+      :to="{ path: '/courses/' + course, query: bankFilters.resumeFrom==='progress' ? {tab:'progress'} : { tab: 'questions', ...bankFilters } }"
+      >{{bankFilters.resumeFrom === "progress" ? "返回复习进展" : bankFilters.book === "mistakes" ? "返回错题本" : bankFilters.book === "favorites" ? "返回我的收藏" : "返回课程题库"}}</RouterLink
     >
     <header>
       <h1>{{ summary ? "练习结果" : short ? "简答练习" : "单选练习" }}</h1>

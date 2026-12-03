@@ -33,7 +33,17 @@ public class ChapterController {
   @GetMapping
   @Transactional(readOnly=true)
   Api<Tree> tree(@PathVariable String course,@AuthenticationPrincipal StudentPrincipal user,HttpServletRequest req) {
-    courses.get(user.id(),course);
+    return Api.ok(buildTree(user.id(),course),req);
+  }
+  public Map<String,String> chapterFocusTexts(String owner,String course,String chapter) {
+    Map<String,String> result=new LinkedHashMap<>();
+    for(var group:buildTree(owner,course).chapters()) {
+      if(group.id().equals(chapter)) for(var focus:group.focuses()) result.put(focus.id(),focus.content());
+    }
+    return result;
+  }
+  private Tree buildTree(String owner,String course) {
+    courses.get(owner,course);
     Map<String,Chapter> chapters = new LinkedHashMap<>();
     db.query(CHAPTERS,(RowCallbackHandler)r->{
       String id=r.getString("id");
@@ -82,7 +92,7 @@ public class ChapterController {
           var group=chapters.get(chapter);
           (group==null ? unassigned : group.focuses()).add(new Focus(id,r.getString("content"),r.getString("mastery_status"),r.getLong("row_version"),pages,sources.getOrDefault(id,List.of())));
         },course);
-    return Api.ok(new Tree(chapters.values(),unassigned),req);
+    return new Tree(chapters.values(),unassigned);
   }
 
   private void lock(String course,String owner) {
