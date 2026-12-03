@@ -264,6 +264,7 @@ onBeforeUnmount(() => {
         <div class="practice-position"><span>第 <strong>{{ item.position }}</strong> / {{ session.items.length }} 题</span>
         <QuestionFavorite :key="item.questionId" :course-id="course" :question-id="item.questionId" :favorite="item.favorite" :deleted="item.deleted" :disabled="busy" @pending="busy = $event" @saved="favoriteSaved" />
         </div>
+        <progress class="question-position-track" :max="session.items.length" :value="item.position" aria-label="当前题序" />
         <h2 id="practice-stem">{{ item.stem }}</h2>
         <ShortAnswerEditor
           v-if="item.written && item.outcome === 'PENDING' && !session.finished"
@@ -511,5 +512,12 @@ fieldset label.chosen {
 .practice-position strong { font-size: 1.25rem; color: #24565a; }
 .practice-card fieldset label.chosen { background: #eaf3ef; border-color: #33746f; }
 .practice-card fieldset label:focus-within { outline: 2px solid #33746f; outline-offset: 1px; }
-.practice-card .score { padding: 16px; background: #eaf3ef; border-radius: 8px; }
+.practice-card .score { padding: 18px; background: var(--accent-soft); border-radius: 8px; }
+.practice-card { border-top: 4px solid var(--accent); box-shadow: var(--page-shadow); }
+.practice-position { margin-bottom: 0; border: 0; }
+.question-position-track { appearance: none; display: block; width: 100%; height: 4px; margin: 0 0 1.25rem; border: 0; border-radius: 3px; overflow: hidden; background: var(--line); }
+.question-position-track::-webkit-progress-bar { background: var(--line); }
+.question-position-track::-webkit-progress-value { background: var(--accent); }
+.question-position-track::-moz-progress-bar { background: var(--accent); }
+.practice-card fieldset label:not(.chosen):has(input:enabled):hover { border-color: var(--accent); cursor: pointer; }
 </style>

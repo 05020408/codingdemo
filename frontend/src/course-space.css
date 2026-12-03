@@ -15,7 +15,7 @@
 .course-workspace .course-tabs { margin: 22px 0 26px; gap: 32px; }
 .course-workspace .course-tabs a { padding: 15px 3px; font-size: 15px; }
 .course-workspace .course-tabs a.active { border-color: #1b8982; color: #18756f; }
-.course-workspace .upload-panel { padding: 20px 24px; background: #fff; border: 1px dashed #bacbdc; border-radius: 10px; gap: 16px; }
+.course-workspace .upload-panel { padding: 20px 24px; background: linear-gradient(100deg, var(--accent-soft), white 70%); border: 1px dashed #aebbd0; border-radius: 10px; gap: 16px; }
 .course-workspace .upload-panel.is-dragging { border-color: #1b8982; background: #edf7f5; }
 .course-workspace .upload-introduction { align-items: center; flex-basis: 260px; gap: 14px; }
 .course-workspace .upload-symbol { width: 44px; height: 44px; color: var(--course-tone); background: var(--course-paper); border-radius: 8px; }
@@ -101,8 +101,9 @@
 }
 
 .course-workspace .course-overview {
-  background: linear-gradient(105deg, var(--course-paper), white 82%);
-  border-left-width: 5px; border-radius: 14px;
+  background: linear-gradient(100deg, var(--course-paper), white 70%);
+  border-left: 7px double var(--course-tone); border-radius: 5px 14px 14px 5px;
+  box-shadow: var(--page-shadow);
 }
 .course-workspace .course-cover-mark { background: white; color: var(--course-tone); box-shadow: 3px 3px 0 var(--course-paper); }
 .course-workspace .course-tabs {
@@ -111,7 +112,12 @@
 }
 .course-workspace .course-tabs a { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 8px; }
 .course-workspace .course-tabs a:hover { background: #edf4f2; color: #214952; }
-.course-workspace .course-tabs a.active { color: white; background: #214952; }
+.course-workspace .course-tabs a.active { color: white; background: var(--binding); }
+@media (min-width: 801px) {
+  .course-workspace .course-tabs { width: 100%; gap: 2px; border-width: 0 0 1px; border-radius: 0; background: transparent; padding: 0; margin: 16px 0 20px; }
+  .course-workspace .course-tabs a { padding: 10px clamp(10px, 1.25vw, 22px); border-radius: 8px 8px 0 0; }
+  .course-workspace .course-tabs a.active { box-shadow: inset 0 -3px var(--bookmark); }
+}
 .material-more summary { cursor: pointer; color: #455a70; font-size: .8rem; padding: 5px 2px; }
 .material-more-items { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 .course-workspace .material-row { padding-block: 16px; }

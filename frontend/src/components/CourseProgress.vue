@@ -53,6 +53,7 @@ onBeforeUnmount(() => { active = false; });
         <h3 id="practice-progress-title">练习情况</h3>
         <p v-if="data.practice.graded" class="metric">单选答对 <strong>{{ data.practice.correct }} / {{ data.practice.graded }}</strong> 次</p>
         <p v-else>暂无已判分的单选记录</p>
+        <progress v-if="data.practice.graded" aria-label="单选答对占比" :max="data.practice.graded" :value="data.practice.correct" />
         <p>{{ data.practice.toReview ? '待巩固 ' + data.practice.toReview + ' 道错题' : '暂无待巩固错题' }}</p>
         <RouterLink v-if="data.practice.toReview" :to="{query: {tab: 'questions', book: 'mistakes'}}">复习错题 →</RouterLink>
         <RouterLink v-else :to="{query: {tab: 'questions'}}">进入习题 →</RouterLink>

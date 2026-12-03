@@ -336,6 +336,8 @@ header h2 {
 header a {
   margin-inline-start: auto;
 }
+.mistake-filter { display: flex; align-items: center; width: fit-content; flex-wrap: wrap; gap: .65rem; color: var(--muted); }
+.mistake-filter select { font: inherit; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); }
 .mistake-list {
   padding: 0;
   list-style: none;

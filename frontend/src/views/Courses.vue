@@ -83,7 +83,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <h1>我的课程</h1>
         <div class="shelf-actions">
           <button class="button primary" @click="adding = true"><AppIcon name="add" :size="18" />添加课程</button>
-          <RouterLink v-if="!loading && !error && !query && page === 1 && courses[0]" class="recent-course" :to="`/courses/${courses[0].id}`">
+          <RouterLink v-if="!loading && !error && !query && page === 1 && total > 1 && courses[0]" class="recent-course" :to="`/courses/${courses[0].id}`">
             <span>最近更新</span><strong>{{ courses[0].name }}</strong><AppIcon name="arrow" :size="16" />
           </RouterLink>
         </div>

@@ -385,10 +385,9 @@ onBeforeUnmount(() => {
 .question-detail {
   border-top: 1px solid var(--line);
 }
-.question-meta {
-  color: var(--muted);
-  font-size: 13px;
-}
+.question-meta { display: inline-block; padding: 3px 8px; background: var(--accent-soft); color: var(--accent); border-radius: 4px; font-size: 12px; }
+.bank-list > li:has(.question-stem[aria-expanded="true"]) { box-shadow: inset 3px 0 var(--accent); }
+.question-detail .answer { padding: .7rem 1rem; border-radius: 6px; background: #f2f6f5; }
 .question-stem {
   display: block;
   width: 100%;

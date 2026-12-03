@@ -214,7 +214,14 @@ onBeforeUnmount(() => { generation++; detailGeneration++; });
 .note-row { padding: clamp(14px, 2vw, 22px); }
 .note-row + .note-row { border-top: 1px solid var(--line); }
 .note-title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 16px; overflow-wrap: anywhere; }
-.note-title svg { flex: none; align-self: center; color: var(--course-tone); }
+.note-title svg { box-sizing: content-box; flex: none; align-self: center; color: var(--course-tone); background: var(--course-paper); border-radius: 3px 6px 6px 3px; border-inline-start: 2px solid var(--course-tone); padding: 8px; }
+@media (min-width: 1000px) {
+  .note-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, auto); align-items: center; gap: 0 18px; }
+  .note-title { grid-area: 1 / 1; }
+  .note-snippet { grid-column: 1; padding-inline-start: 44px; }
+  .note-row .note-meta { grid-area: 1 / 2; margin-top: 0; justify-content: flex-end; }
+  .note-detail { grid-column: 1 / -1; }
+}
 .note-detail { min-width: 0; padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
 .note-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: 13px; }
 </style>

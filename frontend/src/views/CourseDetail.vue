@@ -65,7 +65,6 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <CourseActions :course="course" labelled @saved="saved" @deleted="router.replace('/')" />
       </header>
       <p v-if="notice" class="notice" role="status"><AppIcon name="check" :size="17" />{{ notice }}</p>
-      <StudyResume v-if="tab === 'chapters' || tab === 'materials'" :course-id="course.id" :revision="resumeRevision" />
       <nav class="course-tabs" aria-label="课程功能">
         <RouterLink :to="{query:{tab:'chapters'}}" :class="{active:tab==='chapters'}" :aria-current="tab==='chapters'?'page':undefined"><AppIcon name="network" :size="18" />章节复习</RouterLink>
         <RouterLink :to="{ query: { ...route.query, tab: 'materials' } }" :class="{ active: tab === 'materials' }" :aria-current="tab === 'materials' ? 'page' : undefined"><AppIcon name="file" :size="18" />课程课件</RouterLink>
@@ -75,6 +74,7 @@ onBeforeUnmount(() => { disposed = true; generation++; });
         <RouterLink :to="{ query: { tab: 'questions' } }" :class="{ active: tab === 'questions' }" :aria-current="tab === 'questions' ? 'page' : undefined"><AppIcon name="outline" :size="18" />习题</RouterLink>
         <RouterLink :to="{ query: { tab: 'progress' } }" :class="{ active: tab === 'progress' }" :aria-current="tab === 'progress' ? 'page' : undefined"><AppIcon name="chart" :size="18" />复习进展</RouterLink>
       </nav>
+      <StudyResume v-if="tab === 'chapters' || tab === 'materials'" :course-id="course.id" :revision="resumeRevision" />
       <FocusPanel v-if="tab === 'focus'" :key="course.id" :course-id="course.id" />
       <CourseProgress v-else-if="tab === 'progress'" :key="course.id" :course-id="course.id" />
       <ChatHistory v-else-if="tab === 'chat'" :course-id="course.id" />

@@ -24,6 +24,9 @@ const groups = computed<Chapter[]>(() => {
   const { chapters, unassigned } = data.value;
   return unassigned.length ? [...chapters, { id:"pending", title:"待归章的重点", materials:[], focuses:unassigned }] : chapters;
 });
+function masteredCount(chapter: Chapter) {
+  return chapter.focuses.filter(focus => focus.mastery === "MASTERED").length;
+}
 function remember() {
   try { localStorage.setItem(storageKey, JSON.stringify(open.value)); } catch { /* optional storage */ }
 }
@@ -130,7 +133,11 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
           <button class="chapter-toggle" :aria-expanded="open.includes(chapter.id)" :aria-controls="'branch-'+chapter.id" @click="toggle(chapter.id)">
             <span class="chevron" aria-hidden="true">{{ open.includes(chapter.id) ? '▾' : '▸' }}</span>
             <strong>{{ chapter.title }}</strong>
-            <span class="chapter-count">{{ chapter.id==='pending' ? chapter.focuses.length+' 项' : chapter.focuses.length ? '已掌握 '+chapter.focuses.filter(f=>f.mastery==='MASTERED').length+' / '+chapter.focuses.length : '暂无重点' }}</span>
+            <span class="chapter-count">
+              <span>{{ chapter.id==='pending' ? chapter.focuses.length+' 项' : chapter.focuses.length ? '已掌握 '+masteredCount(chapter)+' / '+chapter.focuses.length : '暂无重点' }}</span>
+              <meter v-if="chapter.id !== 'pending' && chapter.focuses.length" aria-hidden="true" min="0"
+                :max="chapter.focuses.length" :value="masteredCount(chapter)" />
+            </span>
           </button>
           <div v-if="managing && chapter.id!=='pending'" class="row-actions">
             <button class="text-button" :disabled="busy" @click="edit(chapter.id,chapter.title)">改名</button>
@@ -198,7 +205,15 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
 .chapter-toggle {background:transparent;border:0;color:inherit;display:flex;align-items:center;gap:.7rem;min-width:0;flex:1;padding:1rem .25rem;text-align:left;cursor:pointer}
 .chapter-toggle strong,.focus-name {overflow-wrap:anywhere}
 .chapter-count {margin-left:auto;white-space:nowrap;color:var(--muted);font-size:.85rem;font-variant-numeric:tabular-nums}
-.chevron,.mastered {color:var(--teal)}
+.chapter-count { display: grid; justify-items: end; gap: 5px; }
+.chapter-count meter { appearance: none; width: 6rem; height: 5px; border: 0; border-radius: 4px; background: var(--line); overflow: hidden; }
+.chapter-count meter::-webkit-meter-bar { height: 5px; border: 0; background: var(--line); }
+.chapter-count meter::-webkit-meter-optimum-value { background: var(--teal); }
+.chapter-count meter::-moz-meter-bar { background: var(--teal); }
+.chapter-toggle .chevron { display: grid; place-items: center; flex: 0 0 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
+.chapter-toggle[aria-expanded="true"] .chevron { background: var(--accent); color: white; }
+.chapter-toggle:hover strong { color: var(--accent); }
+.mastered {color:var(--teal)}
 .leaves {margin:0 0 .85rem .65rem;padding-left:1.25rem;border-left:2px solid var(--line)}
 .leaf,.edit-form {flex-wrap:wrap;padding:.45rem 0}
 .leaf {font-size:.9rem}
