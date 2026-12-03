@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
+import AppIcon from "./AppIcon.vue";
 
 interface Source { material: string; name: string; page: number; readable: boolean; chapter: string }
 interface Focus { id: string; content: string; mastery: string; version: number; pages: Source[]; sources: {material:string;name:string;version:string;number:number;text:string}[] }
@@ -16,6 +17,11 @@ const storageKey = "chapter-tree:" + props.courseId;
 const data = ref<Tree>(), error = ref(""), busy = ref(false), managing = ref(false);
 const picking = ref("");
 const open = ref<string[]>([]), adding = ref(""), text = ref(""), editing = ref(""), title = ref("");
+type ReferencePanel = "pages" | "summary";
+const referencePanels = ref<Record<string, ReferencePanel | undefined>>({});
+function toggleReference(id: string, panel: ReferencePanel) {
+  referencePanels.value[id] = referencePanels.value[id] === panel ? undefined : panel;
+}
 let focusRequest = {chapter:"", content:"", key:""};
 let newChapterId = "";
 const labels: Record<string,string> = { NOT_STARTED:"未开始", IN_PROGRESS:"复习中", UNFAMILIAR:"不熟悉", MASTERED:"已掌握" };
@@ -46,10 +52,10 @@ async function load() {
     const chapter=groups.value.find(c=>c.id===route.query.returnChapter);
     if(chapter){
       if(!open.value.includes(chapter.id)) open.value.push(chapter.id);
-      await nextTick();
       const focus=chapter.focuses.find(f=>f.id===route.query.returnFocus);
+      if (focus?.sources?.length) referencePanels.value[focus.id] = "summary";
+      await nextTick();
       const row=document.getElementById(focus ? "focus-"+focus.id : "branch-"+chapter.id);
-      if(focus) row?.querySelector("details.evidence")?.setAttribute("open","");
       row?.scrollIntoView({block:"center"});
     }
   }
@@ -151,27 +157,38 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
               <option v-for="c in data.chapters" :key="c.id" :value="c.id">{{ c.title }}</option>
             </select></label>
           </div>
-          <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf">
+          <div v-if="chapter.focuses.length" class="focus-columns" aria-hidden="true">
+            <span>重点内容</span><span>掌握状态</span><span>课件定位</span><span>摘要依据</span>
+          </div>
+          <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf focus-row">
             <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">{{ f.content }}</RouterLink>
-            <select :aria-label="f.content+' 掌握状态'" :value="f.mastery" :class="{mastered:f.mastery==='MASTERED'}" :disabled="busy" @change="mastery(f,$event)">
+            <select class="mastery-select" :data-status="f.mastery" :aria-label="f.content+' 掌握状态'" :value="f.mastery" :disabled="busy" @change="mastery(f,$event)">
               <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
             </select>
             <template v-if="f.pages.length===1 && f.pages[0]">
-              <RouterLink v-if="f.pages[0].readable" :title="f.pages[0].name" :to="reader(f.pages[0])">第 {{ f.pages[0].page }} 页 ↗</RouterLink>
-              <span v-else class="muted">第 {{ f.pages[0].page }} 页 · 预览未就绪</span>
+              <RouterLink v-if="f.pages[0].readable" class="page-reference reference-action" :title="f.pages[0].name" :to="reader(f.pages[0])"><AppIcon name="file" :size="15" />第 {{ f.pages[0].page }} 页</RouterLink>
+              <span v-else class="page-reference muted">第 {{ f.pages[0].page }} 页 · 预览未就绪</span>
             </template>
-            <details v-else-if="f.pages.length"><summary>已确认 {{ f.pages.length }} 页</summary>
+            <button v-else-if="f.pages.length" type="button" class="page-reference reference-action"
+              :aria-expanded="referencePanels[f.id] === 'pages'" :aria-controls="'pages-'+f.id" @click="toggleReference(f.id,'pages')">
+              已确认 {{ f.pages.length }} 页<AppIcon class="disclosure-arrow" name="chevron" :size="13" />
+            </button>
+            <button v-if="f.sources?.length" type="button" class="summary-reference reference-action"
+              :aria-expanded="referencePanels[f.id] === 'summary'" :aria-controls="'sources-'+f.id" @click="toggleReference(f.id,'summary')">
+              摘要依据<AppIcon class="disclosure-arrow" name="chevron" :size="13" />
+            </button>
+            <div v-if="f.pages.length > 1" v-show="referencePanels[f.id] === 'pages'" class="reference-panel" :id="'pages-'+f.id">
               <div v-for="page in f.pages" :key="page.material+':'+page.page">
                 <RouterLink v-if="page.readable" :to="reader(page)">{{ page.name }} · 第 {{ page.page }} 页 ↗</RouterLink>
                 <span v-else>{{ page.name }} · 第 {{ page.page }} 页 · 预览未就绪</span>
               </div>
-            </details>
-            <details class="evidence" v-if="f.sources?.length"><summary>摘要依据</summary>
+            </div>
+            <div v-if="f.sources?.length" v-show="referencePanels[f.id] === 'summary'" class="reference-panel evidence" :id="'sources-'+f.id">
               <div v-for="(source,index) in f.sources" :key="index">
                 <RouterLink :to="{path:'/materials/'+source.material+'/summary',query:{version:source.version,from:'chapters',returnChapter:chapter.id,returnFocus:f.id}}">{{ source.name }} · v{{ source.number }}</RouterLink>
                 <p>{{ source.text }}</p>
               </div>
-            </details>
+            </div>
             <label v-if="managing || chapter.id==='pending'" class="assign">归入章节
               <select :value="chapter.id" :disabled="busy" @change="move('focuses',f.id,chapter.id,$event,f.version)">
                 <option v-if="chapter.id==='pending'" disabled value="pending">选择章节</option>
@@ -213,7 +230,6 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
 .chapter-toggle .chevron { display: grid; place-items: center; flex: 0 0 1.65rem; height: 1.65rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent); }
 .chapter-toggle[aria-expanded="true"] .chevron { background: var(--accent); color: white; }
 .chapter-toggle:hover strong { color: var(--accent); }
-.mastered {color:var(--teal)}
 .leaves {margin:0 0 .85rem .65rem;padding-left:1.25rem;border-left:2px solid var(--line)}
 .leaf,.edit-form {flex-wrap:wrap;padding:.45rem 0}
 .leaf {font-size:.9rem}
@@ -221,8 +237,48 @@ function reader(page: Source) { return {path:"/materials/"+page.material+"/read"
 select,input {max-width:100%;font:inherit}
 .edit-form input {min-width:14rem}
 .leaf select {border:1px solid var(--line);border-radius:.35rem;padding:.25rem;background:white}
-.leaf summary,.add-focus {cursor:pointer;color:var(--accent)}
-.leaf details {max-width:100%;overflow-wrap:anywhere}
-.leaf details div {margin:.4rem 0}
+.add-focus {cursor:pointer;color:var(--accent)}
+.focus-columns, .leaf.focus-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 7.25rem 6.25rem;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .6rem .5rem;
+}
+.focus-columns { font-size: .75rem; color: var(--muted); background: #f6f7fa; border-radius: 5px; }
+.focus-row + .focus-row { border-top: 1px solid #edf0f5; }
+.focus-name { grid-column: 1; line-height: 1.65; }
+.focus-name:hover { color: var(--accent); text-decoration: underline; }
+.leaf .mastery-select {
+  grid-column: 2; grid-row: 1; width: 100%; min-height: 32px; padding: .25rem .45rem;
+  font-size: .82rem; font-weight: 600; background: #f1f3f6; color: #526076;
+}
+.mastery-select[data-status="IN_PROGRESS"] { background: var(--accent-soft); color: var(--accent); border-color: #c8d3eb; }
+.mastery-select[data-status="MASTERED"] { background: #e9f5ef; color: #256853; border-color: #c3ddd1; }
+.mastery-select[data-status="UNFAMILIAR"] { background: #fff3df; color: #855716; border-color: #e7d3b5; }
+.page-reference { grid-column: 3; grid-row: 1; }
+.summary-reference { grid-column: 4; grid-row: 1; }
+.reference-action {
+  justify-self: start; display: inline-flex; align-items: center; gap: .3rem; min-height: 32px;
+  border: 0; border-radius: 5px; padding: .25rem .4rem; background: transparent;
+  color: var(--accent); font: inherit; font-size: .82rem; cursor: pointer;
+}
+.reference-action:hover, .reference-action[aria-expanded="true"] { background: var(--accent-soft); }
+.disclosure-arrow { transform: rotate(90deg); }
+.reference-action[aria-expanded="true"] .disclosure-arrow { transform: rotate(-90deg); }
+.reference-panel, .focus-row .assign { grid-column: 1 / -1; }
+.reference-panel { min-width: 0; border-inline-start: 3px solid #b3bed6; padding: .65rem 1rem; background: #f6f7fb; overflow-wrap: anywhere; }
+.reference-panel > div + div { margin-top: .55rem; }
+.reference-panel a { color: var(--accent); text-decoration: underline; text-underline-offset: .17em; }
+.reference-panel p { margin: .25rem 0 0; max-width: 78ch; }
+@media (max-width: 760px) {
+  .focus-columns { display: none; }
+  .leaf.focus-row { grid-template-columns: minmax(0, 5.5rem) minmax(0, 7rem) minmax(0, 6rem); gap: .4rem; }
+  .focus-row .focus-name { grid-column: 1 / -1; }
+  .focus-row .mastery-select, .page-reference, .summary-reference { grid-row: 2; }
+  .focus-row .mastery-select { grid-column: 1; }
+  .page-reference { grid-column: 2; }
+  .summary-reference { grid-column: 3; }
+}
 .assign,.material label {font-size:.8rem;color:var(--muted)}
 </style>
