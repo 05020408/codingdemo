@@ -28,7 +28,7 @@ public class CourseService {
         if(row==null || !"ACTIVE".equals(row.status())) throw ApiException.missing();
         return row.view();
     }
-    public record FocusProgress(long total, long confirmed, long candidateOnly, long mastered) {}
+    public record FocusProgress(long total, long confirmed, long candidateOnly, long mastered, long inProgress, long notStarted) {}
     public record PracticeProgress(long graded, long correct, long ungraded, long shortSubmitted, long shortRated, long toReview, long shortToReview) {}
     public record Progress(FocusProgress focus, PracticeProgress practice) {}
 

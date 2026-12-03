@@ -3,7 +3,7 @@ import { computed, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { message, request } from "../api";
 import AppIcon from "./AppIcon.vue";
-const props = defineProps<{courseId?:string; practiceOnly?:boolean; origin?:string; material?:string; focus?:string; revision?:number}>();
+const props = defineProps<{courseId?:string; practiceOnly?:boolean; draftOnly?:boolean; origin?:string; material?:string; focus?:string; revision?:number}>();
 interface Activity {courseId:string;courseName:string;time:string}
 interface Reading extends Activity {id:string;title:string;page:number;total:number}
 interface Practice extends Activity {id:string;kind:string;book:string;origin:string;material:string;focus:string;completed:number;total:number;draftPage:number|null;worked:boolean}
@@ -17,8 +17,15 @@ async function load(){
   data.value=undefined; error.value="";
   try {
     const endpoint = props.courseId ? "/api/courses/"+props.courseId+"/study-resume" : "/api/study-resume";
-    const filters = new URLSearchParams({bank:"true", origin:props.origin || "", material:props.material || "", focus:props.focus || ""});
-    const result = await request<Resume>(props.practiceOnly ? endpoint + "?" + filters : endpoint);
+    const filters = new URLSearchParams();
+    if (props.practiceOnly) {
+      filters.set("bank", "true");
+      filters.set("origin", props.origin || "");
+      filters.set("material", props.material || "");
+      filters.set("focus", props.focus || "");
+    }
+    if (props.draftOnly) filters.set("draftOnly", "true");
+    const result = await request<Resume>(filters.size ? endpoint + "?" + filters : endpoint);
     if(run===generation)data.value=result;
   } catch(e){ if(run===generation)error.value=message(e); }
 }
@@ -34,6 +41,7 @@ function session(p:Practice,done=false):Action {
 const actions=computed(()=>{
   const d=data.value;
   if(!d)return [];
+  if(props.draftOnly)return d.practice?.draftPage ? [session(d.practice)] : [];
   if(props.practiceOnly)return d.practice?[session(d.practice)]:[];
   const available:Action[]=[];
   if(d.reading){const r=d.reading;
@@ -52,9 +60,10 @@ const actions=computed(()=>{
 <template>
   <section v-if="actions[0]" class="study-resume" aria-label="继续学习">
     <AppIcon :name="actions[0].icon" :size="22"/>
-    <div class="resume-detail"><strong>{{practiceOnly?'未完成的练习':courseId?'继续学习':actions[0].course}}</strong>
+    <div v-if="draftOnly" class="resume-detail"><strong>上次简答题有草稿</strong></div>
+    <div v-else class="resume-detail"><strong>{{practiceOnly?'未完成的练习':courseId?'继续学习':actions[0].course}}</strong>
       <span>{{actions[0].detail}}</span></div>
-    <RouterLink class="button primary" :to="actions[0].to">{{actions[0].label}} →</RouterLink>
+    <RouterLink class="button primary" :to="actions[0].to">{{draftOnly ? "继续作答" : actions[0].label}} →</RouterLink>
     <RouterLink v-if="actions[1]" class="text-button" :to="actions[1].to">{{actions[1].label}}</RouterLink>
   </section>
   <p v-else-if="error" class="muted" role="status">续学记录暂时无法加载 <button class="text-button" :title="error" @click="load">重试</button></p>

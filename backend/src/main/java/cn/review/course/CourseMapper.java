@@ -19,7 +19,9 @@ public interface CourseMapper {
         SELECT COUNT(*) AS total,
                COUNT(CASE WHEN location = 2 THEN 1 END) AS confirmed,
                COUNT(CASE WHEN location = 1 THEN 1 END) AS candidateOnly,
-               COUNT(CASE WHEN mastery_status = 'MASTERED' THEN 1 END) AS mastered
+               COUNT(CASE WHEN mastery_status = 'MASTERED' THEN 1 END) AS mastered,
+               COUNT(CASE WHEN mastery_status = 'IN_PROGRESS' THEN 1 END) AS inProgress,
+               COUNT(CASE WHEN mastery_status = 'NOT_STARTED' THEN 1 END) AS notStarted
         FROM (
           SELECT f.mastery_status, (
             SELECT MAX(CASE WHEN l.decision = 'CONFIRMED' THEN 2 ELSE 1 END)
