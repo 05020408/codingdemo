@@ -13,7 +13,9 @@ import { focusNoteTargets, type FocusPageLink } from "../noteClips";
 import { useAuth } from "../stores/auth";
 import FocusQuiz from "./FocusQuiz.vue";
 import AppIcon from "./AppIcon.vue";
+import FocusOrigin, { type FocusCreationOrigin } from "./FocusOrigin.vue";
 interface Focus {
+  creationOrigin: FocusCreationOrigin;
   summaryMaterial?: string;
   id: string;
   courseId: string;
@@ -561,8 +563,8 @@ onBeforeUnmount(() => {
           :disabled="busy"
           @click="select(focus)"
         >
-          <strong>{{ focus.content }}</strong
-          ><span class="focus-item-meta"><span>{{ masteryLabels[focus.masteryStatus] }}</span><span :class="['focus-match-label', focus.matchStatus.toLowerCase()]">{{ matchLabels[focus.matchStatus] }}</span></span>
+          <span class="focus-item-title"><FocusOrigin :origin="focus.creationOrigin" /><strong>{{ focus.content }}</strong></span>
+          <span class="focus-item-meta"><span>{{ masteryLabels[focus.masteryStatus] }}</span><span :class="['focus-match-label', focus.matchStatus.toLowerCase()]">{{ matchLabels[focus.matchStatus] }}</span></span>
         </button>
         <div v-if="total > 20" class="focus-pagination">
           <button
@@ -600,7 +602,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="selected" id="focus-results" ref="detailPanel" class="focus-detail" :aria-busy="resultLoading">
         <div class="section-line">
-          <span class="eyebrow">当前重点</span>
+          <span class="focus-detail-origin"><span class="eyebrow">当前重点</span><FocusOrigin :origin="selected.creationOrigin" labelled /></span>
           <button
             class="text-button danger-text"
             :disabled="busy"

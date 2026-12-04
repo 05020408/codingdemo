@@ -3,8 +3,9 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
+import FocusOrigin, { type FocusCreationOrigin } from "./FocusOrigin.vue";
 
-interface Focus { id: string; content: string; mastery: string; version: number }
+interface Focus { id: string; content: string; mastery: string; version: number; creationOrigin: FocusCreationOrigin }
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
@@ -107,7 +108,10 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
 
 <template>
   <section class="chapter-tree" aria-labelledby="chapters-heading">
-    <header class="tree-header"><h2 id="chapters-heading">章节复习树</h2>
+    <header class="tree-header"><div class="tree-heading"><h2 id="chapters-heading">章节复习树</h2>
+      <div v-if="groups.some(chapter => chapter.focuses.length)" class="origin-legend" role="group" aria-label="重点来源图例">
+        <FocusOrigin origin="SUMMARY" labelled /><FocusOrigin origin="MANUAL" labelled />
+      </div></div>
       <button v-if="data" class="button secondary" :disabled="busy" @click="manage">{{ managing ? '完成管理' : '管理章节' }}</button>
     </header>
     <p v-if="error" class="error" role="alert">{{ error }} <button class="text-button" @click="refresh">刷新</button></p>
@@ -152,7 +156,9 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
             <span>重点内容</span><span>掌握状态</span>
           </div>
           <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf focus-row">
-            <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">{{ f.content }}</RouterLink>
+            <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">
+              <FocusOrigin :origin="f.creationOrigin" /><span>{{ f.content }}</span>
+            </RouterLink>
             <select class="mastery-select" :data-status="f.mastery" :aria-label="f.content+' 掌握状态'" :value="f.mastery" :disabled="busy" @change="mastery(f,$event)">
               <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
             </select>
@@ -184,6 +190,8 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
 .tree-header,.chapter-line,.row-actions,.edit-form,.leaf {display:flex;align-items:center;gap:.8rem}
 .tree-header {justify-content:space-between;margin-bottom:1rem}
 .tree-header h2 {margin:0;font-size:1.35rem}
+.tree-heading,.origin-legend {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.tree-heading {gap:.65rem 1rem}
 .chapter-tools,.edit-form {margin:.65rem 0}
 .branch {border-top:1px solid var(--line)}
 .chapter-toggle {background:transparent;border:0;color:inherit;display:flex;align-items:center;gap:.7rem;min-width:0;flex:1;padding:1rem .25rem;text-align:left;cursor:pointer}
@@ -214,7 +222,8 @@ select,input {max-width:100%;font:inherit}
 }
 .focus-columns { font-size: .75rem; color: var(--muted); background: #f6f7fa; border-radius: 5px; }
 .focus-row + .focus-row { border-top: 1px solid #edf0f5; }
-.focus-name { grid-column: 1; line-height: 1.65; }
+.focus-name { grid-column: 1; display:flex; align-items:baseline; gap:.55rem; line-height: 1.65; }
+.focus-name > span:last-child { min-width: 0; }
 .focus-name:hover { color: var(--accent); text-decoration: underline; }
 .leaf .mastery-select {
   grid-column: 2; grid-row: 1; width: 100%; min-height: 32px; padding: .25rem .45rem;

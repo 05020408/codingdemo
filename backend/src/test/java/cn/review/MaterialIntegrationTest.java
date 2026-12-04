@@ -817,6 +817,7 @@ class MaterialIntegrationTest {
     mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(0));
     var focus=data(mvc.perform(get(base+"/chapters").session(student.session())).andReturn()).at("/chapters/0/focuses/0");
     assertThat(focus.path("sources").size()).isEqualTo(2);
+    assertThat(focus.path("creationOrigin").asText()).isEqualTo("SUMMARY");
     mvc.perform(as(student,body(patch("/api/focuses/"+focus.path("id").asText()),Map.of("masteryStatus","MASTERED","expectedVersion",1))))
         .andExpect(status().isOk());
     mvc.perform(as(student,body(post(endpoint+"/apply"),selected))).andExpect(jsonPath("$.data").value(0));
@@ -845,14 +846,22 @@ class MaterialIntegrationTest {
         VALUES(?,?,2,'USER','SUCCEEDED',0,REPEAT('0',64),JSON_ARRAY(),1,0,?)
         """,revision,material,markdown);
     db.update("UPDATE material_summaries SET current_version_id=? WHERE material_id=?",revision,material);
-    String reply=json.writeValueAsString(Map.of("items",List.of(Map.of("target",focus.path("id").asText(),
-        "text","确定地址块的起止地址","refs",List.of(0)))));
+    var manual=data(mvc.perform(as(student,body(post(base+"/focuses"),Map.of("content","手写的地址块端点","chapterId",chapter)))
+        .header("Idempotency-Key",key())).andExpect(status().isCreated()).andReturn());
+    assertThat(manual.path("creationOrigin").asText()).isEqualTo("MANUAL");
+    String reply=json.writeValueAsString(Map.of("items",List.of(
+        Map.of("target",focus.path("id").asText(),"text","确定地址块的起止地址","refs",List.of(0)),
+        Map.of("target",manual.path("id").asText(),"text","手写的地址块端点","refs",List.of(1)))));
     doAnswer(call->((ReaderAiClient.Validator<?>)call.getArgument(7)).validate(reply))
         .when(quizAi).complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any());
     mvc.perform(as(student,post(endpoint+"/generate"))).andExpect(status().isOk());
     assertThat(db.queryForObject("SELECT COUNT(*) FROM chapter_focus_sources WHERE version_id=? AND focus_id=?",
         Integer.class,revision,focus.path("id").asText())).isEqualTo(1);
-    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(2));
+    assertThat(db.queryForObject("SELECT COUNT(*) FROM chapter_focus_sources WHERE version_id=? AND focus_id=?",
+        Integer.class,revision,manual.path("id").asText())).isEqualTo(1);
+    mvc.perform(get("/api/focuses/"+manual.path("id").asText()).session(student.session()))
+        .andExpect(jsonPath("$.data.creationOrigin").value("MANUAL"));
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(3));
     mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.mastered").value(1));
   }
 

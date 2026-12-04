@@ -255,7 +255,7 @@ public class ChapterRecommendations {
         focus=focuses.addSummaryItem(owner,course,e.material(),e.version(),e.checklist(),i.text(),in.slides().get(i.refs().get(0)));
       } else {
         focus=UUID.randomUUID().toString();
-        s.db.update("INSERT INTO focus_items(id,course_id,content,original_input) VALUES(?,?,?,?)",focus,course,i.text(),i.text());
+        s.db.update("INSERT INTO focus_items(id,course_id,content,original_input,creation_origin) VALUES(?,?,?,?,'SUMMARY')",focus,course,i.text(),i.text());
         var pages=new LinkedHashMap<String,Set<String>>();
         for(int n:i.refs()) pages.computeIfAbsent(in.evidence().get(n).material(),k->new LinkedHashSet<>()).addAll(in.slides().getOrDefault(n,List.of()));
         pages.forEach((material,ids)->focuses.addSummaryPages(owner,course,focus,material,List.copyOf(ids)));

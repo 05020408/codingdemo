@@ -182,6 +182,9 @@ class FocusIntegrationTest {
     var edited =
         focuses.patch(owner, focus.id(), new FocusService.Edit(null, "MASTERED", focus.version()));
     assertThat(edited.contentRevision()).isEqualTo(1);
+    assertThat(edited.creationOrigin()).isEqualTo("MANUAL");
+    assertThat(focuses.batch(owner, course, new FocusService.Batch(List.of("重点甲", "重点乙"), "重点甲\n重点乙"), id()))
+        .extracting(FocusService.View::creationOrigin).containsExactly("MANUAL","MANUAL");
     assertThatThrownBy(
             () ->
                 focuses.patch(

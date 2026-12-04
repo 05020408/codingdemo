@@ -74,7 +74,8 @@ public class FocusService {
                     rs.getString("error_code"),
                     rs.getString("error_message"),
                     rs.getTimestamp("created_at").toInstant(),
-                    rs.getTimestamp("updated_at").toInstant(), rs.getString("summary_material")),
+                    rs.getTimestamp("updated_at").toInstant(), rs.getString("summary_material"),
+                    rs.getString("creation_origin")),
             id,
             owner);
     if (rows.isEmpty()) throw ApiException.missing();
@@ -93,7 +94,7 @@ public class FocusService {
     var prior = db.queryForList("SELECT id FROM focus_items WHERE summary_version_id=? AND summary_item_no=? AND deleted_at IS NULL",
         String.class, version, item);
     if (!prior.isEmpty()) return prior.get(0);
-    String id = insert(course, ApiException.text(content, "重点内容", 1, 2000), content);
+    String id = insert(course, ApiException.text(content, "重点内容", 1, 2000), content, "SUMMARY");
     db.update("UPDATE focus_items SET summary_version_id=?,summary_item_no=? WHERE id=?", version, item, id);
     addSummaryPages(owner, course, id, material, sourceIds);
     return id;
@@ -151,7 +152,7 @@ public class FocusService {
         row.errorCode(),
         row.errorMessage(),
         row.createdAt(),
-        row.updatedAt(), row.summaryMaterial());
+        row.updatedAt(), row.summaryMaterial(), row.creationOrigin());
   }
 
   List<SearchCatalog.Scope> scopes(String value) {
@@ -205,7 +206,7 @@ public class FocusService {
             Id.class,
             () -> {
               catalog.course(owner, course, true);
-              String focus = insert(course, content, original);
+              String focus = insert(course, content, original, "MANUAL");
               if (input.chapterId() != null && db.update(
                   "UPDATE focus_items SET chapter_id=? WHERE id=? AND EXISTS (SELECT 1 FROM course_chapters WHERE id=? AND course_id=?)",
                   input.chapterId(), focus, input.chapterId(), course) != 1) throw ApiException.missing();
@@ -218,14 +219,15 @@ public class FocusService {
     return text == null ? null : ApiException.text(text, "原始输入", 0, 10000);
   }
 
-  private String insert(String course, String content, String original) {
+  private String insert(String course, String content, String original, String creationOrigin) {
     String id = UUID.randomUUID().toString();
     db.update(
-        "INSERT INTO focus_items(id,course_id,content,original_input) VALUES(?,?,?,?)",
+        "INSERT INTO focus_items(id,course_id,content,original_input,creation_origin) VALUES(?,?,?,?,?)",
         id,
         course,
         content,
-        original);
+        original,
+        creationOrigin);
     return id;
   }
 
@@ -246,7 +248,7 @@ public class FocusService {
             Ids.class,
             () -> {
               catalog.course(owner, course, true);
-              return new Ids(texts.stream().map(t -> insert(course, t, original)).toList());
+              return new Ids(texts.stream().map(t -> insert(course, t, original, "MANUAL")).toList());
             });
     return result.ids().stream().map(id -> get(owner, id)).toList();
   }
@@ -613,7 +615,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt, String summaryMaterial) {}
+      Instant updatedAt, String summaryMaterial, String creationOrigin) {}
 
   public record View(
       String id,
@@ -630,7 +632,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt, String summaryMaterial) {}
+      Instant updatedAt, String summaryMaterial, String creationOrigin) {}
 
   public record Page(List<View> items, int page, int size, long total) {}
 

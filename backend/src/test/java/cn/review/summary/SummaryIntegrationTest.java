@@ -734,6 +734,7 @@ class SummaryIntegrationTest {
         .header(token.path("headerName").asText(),token.path("token").asText())).andExpect(status().isOk());
     var ids = db.queryForList("SELECT id FROM focus_items WHERE summary_version_id=?",String.class,v.id());
     assertThat(ids).hasSize(1);
+    mvc.perform(get("/api/focuses/"+ids.get(0)).session(session)).andExpect(jsonPath("$.data.creationOrigin").value("SUMMARY"));
     assertThat(db.queryForObject("SELECT decision FROM focus_slide_links WHERE focus_id=? AND slide_id=?",
         String.class,ids.get(0),first)).isEqualTo("CANDIDATE");
     mvc.perform(get(base).session(auth(id()))).andExpect(status().isNotFound());

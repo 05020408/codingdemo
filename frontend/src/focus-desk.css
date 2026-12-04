@@ -26,6 +26,9 @@
 .course-workspace .focus-filters label { font-size: 11px; }
 .course-workspace .focus-section select { font-size: 13px; min-height: 38px; }
 .course-workspace .focus-item { padding: 16px; flex-shrink: 0; }
+.focus-item-title, .focus-detail-origin { display: flex; align-items: flex-start; gap: .5rem; }
+.focus-item-title strong { min-width: 0; }
+.focus-detail-origin { align-items: center; flex-wrap: wrap; }
 .course-workspace .focus-item strong { font-size: 15px; font-weight: 500; line-height: 1.7; }
 .course-workspace .focus-item.selected { border-color: #adb9cf; background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
 .course-workspace .focus-item-meta { font-size: 11px; margin-top: 10px; }
