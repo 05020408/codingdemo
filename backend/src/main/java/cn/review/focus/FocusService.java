@@ -414,11 +414,13 @@ public class FocusService {
     var snap = decode(String.valueOf(row.get("source_snapshot")), new TypeReference<Source>() {});
     var source =
         db.queryForList(
-            "SELECT s.text_revision,m.status,m.mapping_status,m.pdf_asset_id FROM slides s JOIN"
+            "SELECT s.text_revision,CHAR_LENGTH(TRIM(s.text_content)) AS text_length,m.mapping_status,m.pdf_asset_id FROM slides s JOIN"
                 + " materials m ON m.id=s.material_id WHERE s.id=? AND s.deleted_at IS NULL AND"
                 + " m.status='ACTIVE'",
             row.get("slide_id"));
     boolean available = !source.isEmpty();
+    Number textLength = available && source.get(0).get("text_revision") != null
+        ? (Number) source.get(0).get("text_length") : null;
     boolean stale =
         ((Number) row.get("matched_focus_revision")).longValue() != focus.revision()
             || !available
@@ -443,6 +445,7 @@ public class FocusService {
             && "VERIFIED".equals(source.get(0).get("mapping_status"))
             && source.get(0).get("pdf_asset_id") != null,
         (String) row.get("evidence_text"),
+        textLength == null ? null : textLength.longValue() > 0,
         (String) row.get("reason"),
         ((Number) row.get("row_version")).longValue());
   }
@@ -513,7 +516,7 @@ public class FocusService {
                   db.queryForObject(
                       "SELECT text_content FROM slides WHERE id=?", String.class, slide);
               String evidence = (String) old.get("evidence_text");
-              if (currentText != null && (evidence == null || !currentText.contains(evidence)))
+              if (currentText != null && (evidence == null || evidence.isBlank() || !currentText.contains(evidence)))
                 db.update(
                     "UPDATE focus_slide_links SET evidence_text=?,reason='人工重新核对当前页面' WHERE id=?",
                     currentText.substring(0, Math.min(800, currentText.length())),
@@ -646,6 +649,7 @@ public class FocusService {
       boolean sourceAvailable,
       boolean previewAvailable,
       String evidenceText,
+      Boolean pageHasText,
       String reason,
       long version) {}
 

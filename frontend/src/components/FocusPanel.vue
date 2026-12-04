@@ -31,7 +31,8 @@ interface Link extends FocusPageLink {
   slideId: string;
   title: string | null;
   origin: string;
-  evidenceText: string;
+  evidenceText: string | null;
+  pageHasText: boolean | null;
   reason: string;
   version: number;
 }
@@ -739,10 +740,12 @@ onBeforeUnmount(() => {
             }}</span>
           </div>
           <p v-if="link.title" class="match-title">{{ link.title }}</p>
-          <span class="match-evidence-label">{{ link.origin === 'MANUAL' ? '页面原文' : '原文依据' }}</span>
-          <blockquote>
-            {{ link.evidenceText || "此页尚无可提取文字，已保留手动关联。" }}
-          </blockquote>
+          <template v-if="link.evidenceText?.trim()">
+            <span class="match-evidence-label">{{ link.origin === 'MANUAL' ? '页面原文' : '原文依据' }}</span>
+            <blockquote>{{ link.evidenceText }}</blockquote>
+          </template>
+          <p v-else-if="link.pageHasText === false" class="muted">此页没有可提取的文字。</p>
+          <p v-else-if="link.sourceAvailable && link.pageHasText" class="muted">此关联未保存引文，可到第 {{ link.pageNo }} 页核对原文。</p>
           <p class="match-method">{{ link.origin === 'MANUAL' ? '手动关联' : '自动定位' }}<span v-if="link.reason && link.reason !== '手动关联'"> · {{ link.reason }}</span></p>
           <p v-if="!link.sourceAvailable" class="error">
             来源课件已删除，此处仅保留历史位置记录。

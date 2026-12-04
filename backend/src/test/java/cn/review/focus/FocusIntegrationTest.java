@@ -110,6 +110,17 @@ class FocusIntegrationTest {
             second,
             new FocusService.Decision("CONFIRMED", result.version(), null));
     assertThat(manual.link().needsReview()).isTrue();
+    assertThat(manual.link().pageHasText()).isNull();
+    db.update("UPDATE slides SET text_revision=2,text_content='' WHERE id=?", second);
+    assertThat(focuses.link(focuses.row(owner, focus.id(), false), manual.link().linkId()).pageHasText()).isFalse();
+    db.update("UPDATE slides SET text_content='原页正文' WHERE id=?", second);
+    var current = focuses.matches(owner, focus.id(), false).items().stream()
+        .filter(item -> item.slideId().equals(second)).findFirst().orElseThrow();
+    assertThat(current.pageHasText()).isTrue();
+    assertThat(current.evidenceText()).isEmpty();
+    var confirmed = focuses.decide(owner, focus.id(), second,
+        new FocusService.Decision("CONFIRMED", manual.focusVersion(), current.version()));
+    assertThat(confirmed.link().evidenceText()).isEqualTo("原页正文");
   }
 
   @Test
