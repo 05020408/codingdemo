@@ -269,7 +269,7 @@ class SummaryIntegrationTest {
                   n.path("pages").forEach(a::add);
                   return a.stream();
                 })
-            .filter(n -> n.path("slideId").asText().equals(first))
+            .filter(n -> n.path("slideId").asText().equals("p1"))
             .map(n -> n.path("text").asText())
             .reduce("", String::concat);
     assertThat(reconstructed).isEqualTo(original);

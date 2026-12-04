@@ -162,6 +162,7 @@ public class SummaryWorker {
         s.decode(part.get("input_snapshot"), new TypeReference<>() {});
     Object input;
     Set<String> allowed = new HashSet<>();
+    Map<String,String> pageIds = new HashMap<>();
     if (fin && selected.isEmpty()) {
       var parts =
           s.db.queryForList(
@@ -184,8 +185,14 @@ public class SummaryWorker {
       }
       input = Map.of("parts", docs, "instruction", "综合所有部分重新组织文章，消除重复和衔接断裂，保留各主题关键条件与原始来源");
     } else {
-      selected.forEach(p -> allowed.add(p.slideId()));
-      input = Map.of("pages", selected);
+      var pagesForModel = new ArrayList<SummaryContent.Page>();
+      for (var page : selected) {
+        String ref = "p" + page.pageNo();
+        allowed.add(ref);
+        pageIds.put(ref, page.slideId());
+        pagesForModel.add(new SummaryContent.Page(ref, page.pageNo(), page.revision(), page.hidden(), page.text()));
+      }
+      input = Map.of("pages", pagesForModel);
     }
     String prompt =
         SummaryContent.PROMPT
@@ -201,7 +208,17 @@ public class SummaryWorker {
             prompt,
             input,
             () -> cancelled(c),
-            text -> SummaryContent.validate(s.json, text, allowed));
+            text -> {
+              var validated = SummaryContent.validate(s.json, text, allowed);
+              if (pageIds.isEmpty()) return validated;
+              var sections = validated.sections().stream().map(section -> new SummaryContent.Section(
+                  section.heading(), section.body(), section.slideIds().stream().map(pageIds::get).toList())).toList();
+              var checklist = new LinkedHashMap<String,List<String>>();
+              validated.checklistSources().forEach((key, refs) ->
+                  checklist.put(key, refs.stream().map(pageIds::get).toList()));
+              return new SummaryContent.Document(validated.title(), validated.overview(), sections,
+                  validated.reviewChecklist(), validated.limitations(), checklist);
+            });
     String markdown =
         fin
             ? SummaryContent.markdown(

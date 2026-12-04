@@ -24,6 +24,13 @@ if($EnableAi -and -not $TestDatabase){
     if(-not $env:AI_VISION_ENABLED){$env:AI_VISION_ENABLED='true'}
 }
 $env:STORAGE_ROOT = Join-Path $projectRoot $(if($TestDatabase){'.runtime/test-data'}else{'.runtime/data'})
+if (-not $env:PREVIEW_PYTHON) {
+    $python = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($python) {
+        & $python.Source -I -c 'import pymupdf' 2>$null
+        if ($LASTEXITCODE -eq 0) { $env:PREVIEW_PYTHON = $python.Source }
+    }
+}
 if(-not $env:CONVERTER_PATH) {
     $localConverter=Join-Path $projectRoot '.runtime/tools/libreoffice/program/soffice.exe'
     if(Test-Path -LiteralPath $localConverter){$env:CONVERTER_PATH=$localConverter}
