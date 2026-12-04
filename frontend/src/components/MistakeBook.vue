@@ -11,6 +11,7 @@ import {
   type Rating,
 } from "../practices";
 import PracticeLauncher from "./PracticeLauncher.vue";
+import MistakeFocusDashboard from "./MistakeFocusDashboard.vue";
 
 interface Mistake {
   id: string;
@@ -44,6 +45,8 @@ const props = defineProps<{ courseId: string }>();
 const route = useRoute(),
   router = useRouter();
 const base = "/api/courses/" + encodeURIComponent(props.courseId) + "/mistakes";
+const byQuestion = computed(() => route.query.wrongView === "list" ||
+  (route.query.wrongView !== "focus" && !!(route.query.wrongId || route.query.wrongPage || route.query.wrongKind)));
 const kind=computed(()=>route.query.wrongKind==="SHORT" || route.query.wrongKind==="SINGLE" ? route.query.wrongKind : undefined);
 const page = computed(() => {
   const n = Number(route.query.wrongPage);
@@ -72,6 +75,7 @@ function query(n: number, id?: string) {
   return {
     tab: "questions",
     book: "mistakes",
+    wrongView: "list",
     wrongKind: kind.value,
     wrongPage: n > 1 ? String(n) : undefined,
     wrongId: id || undefined,
@@ -125,17 +129,17 @@ async function loadHistory(n: number) {
     if (run === historyRun) historyBusy.value = false;
   }
 }
-function location(item: Mistake, practice: string, step?: number) {
+function location(item: Pick<Mistake, "id" | "kind">, practice: string, step?: number, group?: string) {
   const family = item.kind === "SHORT" ? "short-practices" : "practices";
   return {
     path: "/courses/" + props.courseId + "/" + family + "/" + practice,
     query: {
-      ...query(page.value, item.id),
+      ...(group ? { ...route.query, wrongView: "focus", wrongGroup: group } : query(page.value, item.id)),
       step: step ? String(step) : undefined,
     },
   };
 }
-async function retry(item: Mistake) {
+async function retry(item: Pick<Mistake, "id" | "kind">, group?: string) {
   if (action.value) return;
   action.value = true;
   error.value = "";
@@ -148,10 +152,10 @@ async function retry(item: Mistake) {
       count: 1,
       mistakeScope: item.id,
     });
-    if (alive) await router.push(location(item, retryId));
+    if (alive) await router.push(location(item, retryId, undefined, group));
   } catch (cause) {
     if (alive) {
-      if (cause instanceof ApiError && cause.status === 422) await load();
+      if (cause instanceof ApiError && cause.status === 422 && byQuestion.value) await load();
       error.value = message(cause);
     }
   } finally {
@@ -181,7 +185,11 @@ async function dismiss(item: Mistake) {
     action.value = false;
   }
 }
-watch([page,kind], load, { immediate: true });
+watch([page,kind,byQuestion], () => {
+  error.value = ""; notice.value = "";
+  if (byQuestion.value) void load();
+  else listRun++;
+}, { immediate: true });
 watch(expanded, () => loadHistory(1), { immediate: true });
 onBeforeUnmount(() => {
   alive = false;
@@ -193,13 +201,22 @@ onBeforeUnmount(() => {
   <section class="mistake-book" aria-labelledby="mistake-title">
     <header>
       <h2 id="mistake-title">错题本</h2>
-      <span v-if="listing && !loading" class="muted"
+      <span v-if="byQuestion && listing && !loading" class="muted"
         >{{ listing.total }} 道</span
       >
       <RouterLink class="button secondary" :to="{ query: { tab: 'questions' } }"
         >返回课程题库</RouterLink
       >
     </header>
+    <nav class="book-views" aria-label="错题查看方式">
+      <RouterLink :aria-current-value="!byQuestion ? 'page' : 'false'" :to="{query:{tab:'questions',book:'mistakes',wrongView:'focus'}}">按重点看</RouterLink>
+      <RouterLink :aria-current-value="byQuestion ? 'page' : 'false'" :to="{query:{tab:'questions',book:'mistakes',wrongView:'list'}}">全部错题</RouterLink>
+    </nav>
+    <template v-if="!byQuestion">
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <MistakeFocusDashboard :course-id="courseId" :busy="action" @retry="retry" />
+    </template>
+    <template v-else>
     <label v-if="listing" class="mistake-filter">题型
       <select aria-label="错题题型" :value="kind || ''" @change="router.replace({query:{...query(1),wrongKind:($event.target as HTMLSelectElement).value || undefined}})">
         <option value="">全部题型</option><option value="SINGLE">单选题</option><option value="SHORT">简答题</option>
@@ -319,6 +336,7 @@ onBeforeUnmount(() => {
         </button>
       </nav>
     </template>
+    </template>
   </section>
 </template>
 <style scoped>
@@ -333,6 +351,9 @@ onBeforeUnmount(() => {
 header h2 {
   margin: 0;
 }
+.book-views { margin-block: 1rem; border-bottom: 1px solid var(--line); }
+.book-views a { padding: .55rem .8rem; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.book-views a[aria-current="page"] { color: var(--ink); font-weight: 700; border-color: #16827a; }
 header a {
   margin-inline-start: auto;
 }

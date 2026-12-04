@@ -21,6 +21,49 @@ class MistakeBook {
 
   record Listing(List<Item> items, long total, long singleCount, long shortCount) {}
 
+  record FocusCount(String focus, int practiced, int active, int historical, Instant lastWrongAt) {}
+  record FocusMistake(String id, QuestionBank.Kind kind, String stem, int wrongCount,
+      boolean active, boolean deleted, String recentResult, String practiceId, int position) {}
+
+  // Orphaned questions and questions without a focus share the final group.
+  private static final String FOCUS_JOIN = """
+      LEFT JOIN focus_items f ON f.id=q.focus_id AND f.course_id=q.course_id AND f.deleted_at IS NULL
+      """;
+
+  @Transactional(readOnly = true)
+  public List<FocusCount> focusCounts(String owner, String course) {
+    bank.course(owner, course, false);
+    return db.query("""
+        SELECT f.id,COUNT(g.question_id),COUNT(CASE WHEN m.active THEN 1 END),
+          COUNT(m.question_id),MAX(m.last_wrong_at)
+        FROM questions q LEFT JOIN question_mistakes m ON m.question_id=q.id
+        LEFT JOIN (SELECT DISTINCT question_id FROM practice_items
+                   WHERE course_id=? AND outcome IN ('CORRECT','INCORRECT','RATED')) g ON g.question_id=q.id
+        """ + FOCUS_JOIN + "WHERE q.course_id=? GROUP BY f.id",
+        (r,n) -> new FocusCount(r.getString(1),r.getInt(2),r.getInt(3),r.getInt(4),
+            r.getTimestamp(5) == null ? null : r.getTimestamp(5).toInstant()), course, course);
+  }
+
+  @Transactional(readOnly = true)
+  public List<FocusMistake> focusMistakes(String owner, String course, String focus) {
+    bank.course(owner, course, false);
+    return db.query("""
+        SELECT q.id,q.kind,v.stem,m.wrong_count,m.active,q.deleted,
+               COALESCE(i.self_rating,i.outcome),i.practice_id,i.position_no
+        FROM questions q JOIN question_mistakes m ON m.question_id=q.id
+        JOIN question_versions v ON v.question_id=q.id AND v.version=q.version
+        """ + FOCUS_JOIN + """
+        LEFT JOIN LATERAL (
+            SELECT a.self_rating,a.outcome,a.practice_id,a.position_no FROM practice_items a
+            WHERE a.course_id=q.course_id AND a.question_id=q.id AND a.outcome IN ('CORRECT','INCORRECT','RATED')
+            ORDER BY COALESCE(a.rated_at,a.submitted_at) DESC,a.practice_id DESC LIMIT 1
+        ) i ON TRUE
+        WHERE q.course_id=? AND f.id <=> ? ORDER BY m.active DESC,m.last_wrong_at DESC,q.id
+        """, (r,n) -> new FocusMistake(r.getString(1),QuestionBank.Kind.valueOf(r.getString(2)),
+            r.getString(3),r.getInt(4),r.getBoolean(5),r.getBoolean(6),r.getString(7),
+            r.getString(8),r.getInt(9)), course, focus);
+  }
+
   record Attempt(
       String practiceId, int position, int version, Instant time, String outcome, String rating) {}
 

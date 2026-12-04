@@ -1042,6 +1042,15 @@ class MaterialIntegrationTest {
     for(int i=0;i<2;i++) mvc.perform(as(c,body(put(detail+"/dismissal"),Map.of("expectedCount",2)))).andExpect(status().isNoContent());
     mvc.perform(as(c,body(put(first+"/items/1"),Map.of("optionId","b")))).andExpect(jsonPath("$.data.items[0].feedback.explanation").value("旧解析"));
     mvc.perform(get(book).session(c.session())).andExpect(jsonPath("$.data.total").value(0));
+    mvc.perform(get(book+"/focuses").session(c.session()))
+        .andExpect(jsonPath("$.data[0].active").value(0))
+        .andExpect(jsonPath("$.data[0].historical").value(1))
+        .andExpect(jsonPath("$.data[0].practiced").value(1));
+    mvc.perform(get(book+"/focuses/unlinked").session(c.session()))
+        .andExpect(jsonPath("$.data[0].wrongCount").value(2))
+        .andExpect(jsonPath("$.data[0].recentResult").value("CORRECT"))
+        .andExpect(jsonPath("$.data[0].active").value(false));
+    mvc.perform(get(book+"/focuses/unlinked").session(other.session())).andExpect(status().isNotFound());
     mvc.perform(get(root+"/progress").session(c.session())).andExpect(jsonPath("$.data.practice.toReview").value(0));
     mvc.perform(as(c,body(put(base+key()),target))).andExpect(status().isUnprocessableEntity());
     mvc.perform(as(c,body(put(second),target))).andExpect(status().isOk());

@@ -37,6 +37,18 @@ class MistakeController {
     return Api.ok(book.attempts(user.id(), course, question, page), request);
   }
 
+  @GetMapping("/focuses")
+  Api<List<MistakeBook.FocusCount>> focuses(@PathVariable String course,
+      @AuthenticationPrincipal StudentPrincipal user, HttpServletRequest request) {
+    return Api.ok(book.focusCounts(user.id(), course), request);
+  }
+
+  @GetMapping("/focuses/{focus}")
+  Api<List<MistakeBook.FocusMistake>> focusMistakes(@PathVariable String course, @PathVariable String focus,
+      @AuthenticationPrincipal StudentPrincipal user, HttpServletRequest request) {
+    return Api.ok(book.focusMistakes(user.id(), course, "unlinked".equals(focus) ? null : focus), request);
+  }
+
   @PutMapping("/{question}/dismissal")
   ResponseEntity<Void> dismiss(
       @PathVariable String course,
