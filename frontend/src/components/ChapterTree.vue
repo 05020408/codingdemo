@@ -5,7 +5,7 @@ import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
 import FocusOrigin, { type FocusCreationOrigin } from "./FocusOrigin.vue";
 
-interface Focus { id: string; content: string; topic?: string; goal?: string; selfCheck?: string; mastery: string; version: number; creationOrigin: FocusCreationOrigin }
+interface Focus { pages: {material:string; page:number}[]; id: string; content: string; topic?: string; goal?: string; selfCheck?: string; mastery: string; version: number; creationOrigin: FocusCreationOrigin }
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
@@ -25,13 +25,29 @@ const groups = computed<Chapter[]>(() => {
   return unassigned.length ? [...chapters, { id:"pending", title:"待归章的重点", materials:[], focuses:unassigned }] : chapters;
 });
 function topics(chapter: Chapter) {
-  const byTopic = new Map<string,Focus[]>();
-  for(const focus of chapter.focuses) {
-    const topic=focus.topic || "";
-    if(!byTopic.has(topic)) byTopic.set(topic,[]);
-    byTopic.get(topic)!.push(focus);
+  const manual = chapter.focuses.filter(f => f.creationOrigin === "MANUAL");
+  const others = chapter.focuses.filter(f => f.creationOrigin !== "MANUAL");
+  const sections = new Map<string, Focus[]>();
+  // A legacy focus may predate the section it was assigned to. Keep established section order.
+  for (const f of others) if (f.topic && (f.goal || f.selfCheck)) sections.set(f.topic, []);
+  for (const f of others) {
+    if (!f.topic) continue;
+    if (!sections.has(f.topic)) sections.set(f.topic, []);
+    sections.get(f.topic)!.push(f);
   }
-  return Array.from(byTopic, ([title, focuses])=>({title,focuses}));
+  const remaining: Focus[] = [];
+  for (const f of others.filter(f => !f.topic)) {
+    // A shared slide identifies a section only when it points to one unambiguous group.
+    const matches = Array.from(sections).filter(([,items]) => items.some(item =>
+      item.topic && item.pages.some(p => f.pages.some(ref => ref.material === p.material && ref.page === p.page))));
+    if (matches.length === 1) matches[0]![1].push(f);
+    else remaining.push(f);
+  }
+  return [
+    {key:"manual",title:"",focuses:manual},
+    ...Array.from(sections, ([title,focuses]) => ({key:"topic:"+title,title,focuses})),
+    {key:"unassigned",title:"",focuses:remaining},
+  ].filter(group => group.focuses.length);
 }
 const collapsed=ref<string[]>([]);
 function toggleTopic(id:string) {
@@ -170,7 +186,7 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
           <div v-if="chapter.focuses.length" class="focus-columns" aria-hidden="true">
             <span>重点内容</span><span>掌握状态</span>
           </div>
-          <template v-for="topic in topics(chapter)" :key="topic.title">
+          <template v-for="topic in topics(chapter)" :key="topic.key">
           <button v-if="topic.title" class="topic-toggle" :aria-expanded="!collapsed.includes(chapter.id+topic.title)" @click="toggleTopic(chapter.id+topic.title)">
             <span>{{ collapsed.includes(chapter.id+topic.title) ? '▸' : '▾' }} {{topic.title}}</span>
             <small>已掌握 {{topic.focuses.filter(f=>f.mastery==='MASTERED').length}} / {{topic.focuses.length}}</small>
