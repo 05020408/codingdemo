@@ -22,7 +22,7 @@ public class ChapterController {
   record Material(String id,String name) {}
   record Page(String material,String name,int page,boolean readable,String chapter) {}
   record SummarySource(String material,String name,String version,int number,String text) {}
-  record Focus(String id,String content,String mastery,long version,String creationOrigin,List<Page> pages,List<SummarySource> sources) {}
+  record Focus(String id,String content,String mastery,long version,String creationOrigin,String topic,String goal,String selfCheck,List<Page> pages,List<SummarySource> sources) {}
   record Tree(Collection<Chapter> chapters,List<Focus> unassigned) {}
   record Rename(String title,String expectedTitle) {}
   record Reorder(List<String> previous,List<String> next) {}
@@ -76,7 +76,7 @@ public class ChapterController {
         """,(RowCallbackHandler)r->sources.computeIfAbsent(r.getString(1),k->new ArrayList<>())
             .add(new SummarySource(r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getString(6))),course);
     db.query("""
-        SELECT f.id,f.content,f.mastery_status,f.row_version,f.creation_origin,f.chapter_id,m.chapter_id AS summary_chapter
+        SELECT f.id,f.content,f.mastery_status,f.row_version,f.creation_origin,f.study_topic,f.study_goal,f.self_check,f.chapter_id,m.chapter_id AS summary_chapter
         FROM focus_items f LEFT JOIN material_summary_versions v ON v.id=f.summary_version_id
         LEFT JOIN materials m ON m.id=v.material_id AND m.course_id=f.course_id AND m.status='ACTIVE'
         WHERE f.course_id=? AND f.deleted_at IS NULL ORDER BY f.created_at,f.id
@@ -90,7 +90,7 @@ public class ChapterController {
             if(first!=null && pages.stream().allMatch(p->first.equals(p.chapter()))) chapter=first;
           }
           var group=chapters.get(chapter);
-          (group==null ? unassigned : group.focuses()).add(new Focus(id,r.getString("content"),r.getString("mastery_status"),r.getLong("row_version"),r.getString("creation_origin"),pages,sources.getOrDefault(id,List.of())));
+          (group==null ? unassigned : group.focuses()).add(new Focus(id,r.getString("content"),r.getString("mastery_status"),r.getLong("row_version"),r.getString("creation_origin"),r.getString("study_topic"),r.getString("study_goal"),r.getString("self_check"),pages,sources.getOrDefault(id,List.of())));
         },course);
     return new Tree(chapters.values(),unassigned);
   }

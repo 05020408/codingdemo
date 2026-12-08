@@ -15,6 +15,7 @@ import FocusQuiz from "./FocusQuiz.vue";
 import AppIcon from "./AppIcon.vue";
 import FocusOrigin, { type FocusCreationOrigin } from "./FocusOrigin.vue";
 interface Focus {
+  goal?:string; selfCheck?:string;
   creationOrigin: FocusCreationOrigin;
   summaryMaterial?: string;
   id: string;
@@ -612,6 +613,10 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <h3 class="focus-selected-content">{{ selected.content }}</h3>
+        <div v-if="selected.goal || selected.selfCheck" class="study-guidance">
+          <p v-if="selected.goal"><strong>掌握要求</strong>　{{selected.goal}}</p>
+          <p v-if="selected.selfCheck"><strong>自测</strong>　{{selected.selfCheck}}</p>
+        </div>
         <div class="action-row">
           <button class="text-button" @click="showQuiz">练习此重点</button>
           <RouterLink v-if="route.query.summaryFor === selected.id && typeof route.query.sourceMaterial === 'string' && typeof route.query.sourceVersion === 'string'"

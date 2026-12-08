@@ -866,6 +866,37 @@ class MaterialIntegrationTest {
   }
 
   @Test
+  void detailedChapterFocusResumesBatchesAndPublishesMoreThanEightAtOnce() throws Exception {
+    Client student=login();
+    String course=course(student), base="/api/courses/"+course;
+    String material=upload(student,course,MaterialFixtures.deck(true),key()).path("materialId").asText();
+    String chapter=db.queryForObject("SELECT chapter_id FROM materials WHERE id=?",String.class,material);
+    String endpoint=base+"/chapters/"+chapter+"/recommendations/generate?step=true", version=key();
+    String markdown="## 主题甲\n"+"资料".repeat(4100)+"\n## 主题乙\n"+"资料".repeat(4100);
+    db.update("""
+        INSERT INTO material_summary_versions(id,material_id,version_no,origin,status,base_head_version,source_fingerprint,source_snapshot,total_pages,empty_pages,markdown)
+        VALUES(?,?,1,'USER','SUCCEEDED',0,REPEAT('0',64),JSON_ARRAY(),1,0,?)
+        """,version,material,markdown);
+    db.update("INSERT INTO material_summaries(material_id,current_version_id) VALUES(?,?)",material,version);
+    when(quizAi.complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any()))
+        .thenAnswer(call->{
+          var validator=(ReaderAiClient.Validator<?>)call.getArgument(7);
+          var source=json.valueToTree(call.getArgument(5,Object.class)).at("/sources/0/id");
+          var items=new java.util.ArrayList<Object>();
+          for(int n=0;n<5;n++) items.add(Map.of("text","学习目标"+source+"-"+n,"refs",List.of(source.asInt()),
+              "topic","分组","goal","掌握要求","check","自测任务"));
+          return validator.validate(json.writeValueAsString(Map.of("items",items)));
+        });
+    mvc.perform(as(student,post(endpoint))).andExpect(jsonPath("$.data.completed").value(1)).andExpect(jsonPath("$.data.cached").value(false));
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(0));
+    mvc.perform(as(student,post(endpoint))).andExpect(jsonPath("$.data.cached").value(true));
+    mvc.perform(as(student,post(endpoint))).andExpect(jsonPath("$.data.cached").value(true));
+    mvc.perform(get(base+"/progress").session(student.session())).andExpect(jsonPath("$.data.focus.total").value(10));
+    mvc.perform(get(base+"/chapters").session(student.session())).andExpect(jsonPath("$.data.chapters[0].focuses[0].selfCheck").value("自测任务"));
+    verify(quizAi,times(2)).complete(anyString(),eq(course),isNull(),eq("CHAPTER_FOCUS"),anyString(),any(),any(),any());
+  }
+
+  @Test
   void chapterTreePreservesFocusWhenMovingAndChecksCourseOwnership() throws Exception {
     Client student=login(), stranger=login();
     String course=course(student), root="/api/courses/"+course, tree=root+"/chapters";

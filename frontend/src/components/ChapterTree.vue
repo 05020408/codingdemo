@@ -5,7 +5,7 @@ import { message, request } from "../api";
 import ChapterRecommendations from "./ChapterRecommendations.vue";
 import FocusOrigin, { type FocusCreationOrigin } from "./FocusOrigin.vue";
 
-interface Focus { id: string; content: string; mastery: string; version: number; creationOrigin: FocusCreationOrigin }
+interface Focus { id: string; content: string; topic?: string; goal?: string; selfCheck?: string; mastery: string; version: number; creationOrigin: FocusCreationOrigin }
 interface Chapter { id: string; title: string; materials: { id: string; name: string }[]; focuses: Focus[] }
 interface Tree { chapters: Chapter[]; unassigned: Focus[] }
 const props = defineProps<{ courseId: string }>();
@@ -24,6 +24,19 @@ const groups = computed<Chapter[]>(() => {
   const { chapters, unassigned } = data.value;
   return unassigned.length ? [...chapters, { id:"pending", title:"待归章的重点", materials:[], focuses:unassigned }] : chapters;
 });
+function topics(chapter: Chapter) {
+  const byTopic = new Map<string,Focus[]>();
+  for(const focus of chapter.focuses) {
+    const topic=focus.topic || "";
+    if(!byTopic.has(topic)) byTopic.set(topic,[]);
+    byTopic.get(topic)!.push(focus);
+  }
+  return Array.from(byTopic, ([title, focuses])=>({title,focuses}));
+}
+const collapsed=ref<string[]>([]);
+function toggleTopic(id:string) {
+  collapsed.value=collapsed.value.includes(id)?collapsed.value.filter(x=>x!==id):[...collapsed.value,id];
+}
 function masteredCount(chapter: Chapter) {
   return chapter.focuses.filter(focus => focus.mastery === "MASTERED").length;
 }
@@ -43,6 +56,8 @@ async function load() {
       const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "null");
       if (Array.isArray(saved)) open.value = saved.filter(id=>groups.value.some(c=>c.id===id));
     } catch { /* use the initial chapter */ }
+    collapsed.value=groups.value.flatMap(c=>topics(c).filter(t=>t.title &&
+      !t.focuses.some(f=>f.id===route.query.returnFocus)).slice(1).map(t=>c.id+t.title));
     const chapter=groups.value.find(c=>c.id===route.query.returnChapter);
     if(chapter){
       if(!open.value.includes(chapter.id)) open.value.push(chapter.id);
@@ -155,13 +170,21 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
           <div v-if="chapter.focuses.length" class="focus-columns" aria-hidden="true">
             <span>重点内容</span><span>掌握状态</span>
           </div>
-          <div v-for="f in chapter.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf focus-row">
+          <template v-for="topic in topics(chapter)" :key="topic.title">
+          <button v-if="topic.title" class="topic-toggle" :aria-expanded="!collapsed.includes(chapter.id+topic.title)" @click="toggleTopic(chapter.id+topic.title)">
+            <span>{{ collapsed.includes(chapter.id+topic.title) ? '▸' : '▾' }} {{topic.title}}</span>
+            <small>已掌握 {{topic.focuses.filter(f=>f.mastery==='MASTERED').length}} / {{topic.focuses.length}}</small>
+          </button>
+          <div v-show="!collapsed.includes(chapter.id+topic.title)" v-for="f in topic.focuses" :id="'focus-'+f.id" :key="f.id" class="leaf focus-row">
             <RouterLink class="focus-name" :to="{query:{tab:'focus',focus:f.id}}">
               <FocusOrigin :origin="f.creationOrigin" /><span>{{ f.content }}</span>
             </RouterLink>
             <select class="mastery-select" :data-status="f.mastery" :aria-label="f.content+' 掌握状态'" :value="f.mastery" :disabled="busy" @change="mastery(f,$event)">
               <option v-for="(name,key) in labels" :key="key" :value="key">{{ name }}</option>
             </select>
+            <details v-if="f.goal || f.selfCheck" class="study-detail"><summary>掌握要求与自测</summary>
+              <p v-if="f.goal">{{f.goal}}</p><p v-if="f.selfCheck"><strong>自测</strong>　{{f.selfCheck}}</p>
+            </details>
             <label v-if="managing || chapter.id==='pending'" class="assign">归入章节
               <select :value="chapter.id" :disabled="busy" @change="move('focuses',f.id,chapter.id,$event,f.version)">
                 <option v-if="chapter.id==='pending'" disabled value="pending">选择章节</option>
@@ -169,6 +192,7 @@ function manage() { managing.value=!managing.value; editing.value=""; adding.val
               </select>
             </label>
           </div>
+          </template>
           <template v-if="chapter.id!=='pending'">
             <form v-if="adding===chapter.id" class="edit-form" @submit.prevent="addFocus(chapter.id)">
               <input v-model="text" aria-label="重点内容" required maxlength="2000" placeholder="输入本章复习重点" autofocus />
@@ -234,4 +258,7 @@ select,input {max-width:100%;font:inherit}
 .mastery-select[data-status="UNFAMILIAR"] { background: #fff3df; color: #855716; border-color: #e7d3b5; }
 .focus-row .assign { grid-column: 1 / -1; }
 .assign,.material label {font-size:.8rem;color:var(--muted)}
+.topic-toggle {width:100%;display:flex;align-items:center;justify-content:space-between;padding:.55rem .5rem;background:var(--accent-soft);border:0;border-radius:5px;text-align:left;color:inherit;cursor:pointer;font-weight:600}
+.topic-toggle small,.study-detail {color:var(--muted);font-weight:400}
+.study-detail {grid-column:1/-1;font-size:.83rem}.study-detail summary {cursor:pointer}
 </style>

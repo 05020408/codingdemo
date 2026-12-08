@@ -75,7 +75,7 @@ public class FocusService {
                     rs.getString("error_message"),
                     rs.getTimestamp("created_at").toInstant(),
                     rs.getTimestamp("updated_at").toInstant(), rs.getString("summary_material"),
-                    rs.getString("creation_origin")),
+                    rs.getString("creation_origin"),rs.getString("study_topic"),rs.getString("study_goal"),rs.getString("self_check")),
             id,
             owner);
     if (rows.isEmpty()) throw ApiException.missing();
@@ -152,7 +152,7 @@ public class FocusService {
         row.errorCode(),
         row.errorMessage(),
         row.createdAt(),
-        row.updatedAt(), row.summaryMaterial(), row.creationOrigin());
+        row.updatedAt(), row.summaryMaterial(), row.creationOrigin(),row.topic(),row.goal(),row.selfCheck());
   }
 
   List<SearchCatalog.Scope> scopes(String value) {
@@ -285,6 +285,7 @@ public class FocusService {
             throw new ApiException(400, "VALIDATION_FAILED", "掌握状态不正确");
           boolean changed = !content.equals(row.content());
           if (changed) {
+            db.update("UPDATE focus_items SET study_goal=NULL,self_check=NULL,study_topic=NULL WHERE id=?",id);
             cancel(id);
             db.update(
                 "DELETE FROM focus_slide_links WHERE focus_id=? AND decision='CANDIDATE'", id);
@@ -321,6 +322,12 @@ public class FocusService {
         id);
   }
 
+  public static String titleHash(String text) {
+    String normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFKC).strip()
+        .replaceAll("\\s+"," ").replaceFirst("[。.!！?？]+$","");
+    try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(normalized.getBytes(java.nio.charset.StandardCharsets.UTF_8))); }
+    catch(java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+  }
   public void delete(String owner, String id, long expected, String key) {
     row(owner, id, true);
     idem.execute(
@@ -336,6 +343,7 @@ public class FocusService {
           version(row, expected);
           cancel(id);
           db.update("DELETE FROM focus_slide_links WHERE focus_id=?", id);
+          db.update("UPDATE focus_items SET deleted_title_hash=?,study_topic=NULL,study_goal=NULL,self_check=NULL WHERE id=?",titleHash(row.content()),id);
           db.update("DELETE FROM chapter_focus_sources WHERE focus_id=?", id);
           db.update(
               "UPDATE focus_items SET"
@@ -615,7 +623,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt, String summaryMaterial, String creationOrigin) {}
+      Instant updatedAt, String summaryMaterial, String creationOrigin, String topic, String goal, String selfCheck) {}
 
   public record View(
       String id,
@@ -632,7 +640,7 @@ public class FocusService {
       String errorCode,
       String errorMessage,
       Instant createdAt,
-      Instant updatedAt, String summaryMaterial, String creationOrigin) {}
+      Instant updatedAt, String summaryMaterial, String creationOrigin, String topic, String goal, String selfCheck) {}
 
   public record Page(List<View> items, int page, int size, long total) {}
 

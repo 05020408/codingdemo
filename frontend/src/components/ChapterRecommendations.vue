@@ -4,7 +4,7 @@ import { ApiError, message, request } from "../api";
 interface Evidence {material:string; name:string; version:string; number:number; text:string; pages:number[]}
 interface Option {key:string; text:string; sources:Evidence[]; added:boolean; similar:string|null}
 interface Preview {
-  snapshot:string; checklist:Option[]; recommendations:Option[]; cached:boolean; updated:boolean;
+  completed:number; total:number; snapshot:string; checklist:Option[]; recommendations:Option[]; cached:boolean; updated:boolean;
   materials:{id:string;name:string;ready:boolean}[];
 }
 const props=defineProps<{course:string;chapter:string}>();
@@ -24,7 +24,9 @@ async function open() {
 onMounted(open);
 async function generate() {
   busy.value=true; error.value=""; notice.value="";
-  try {data.value=await request<Preview>(path+"/generate","POST");raw.value=false;selected.value=[];notice.value="提炼完成，重点已同步到章节树";emit("applied");}
+  try {
+    do {data.value=await request<Preview>(path+"/generate?step=true","POST");} while(!data.value.cached);
+    raw.value=false;selected.value=[];notice.value="提炼完成，重点已同步到章节树";emit("applied");}
   catch(e){error.value=message(e);raw.value=true;} finally{busy.value=false;}
 }
 function switchMode(){raw.value=!raw.value;selected.value=[];notice.value="";}
@@ -46,17 +48,17 @@ async function apply() {
   <section class="review-picker" aria-label="从摘要提炼重点">
     <header><strong>{{ raw ? '摘要复习清单' : '本章推荐重点' }}</strong>
       <button type="button" class="text-button" :disabled="busy" @click="emit('close')">收起</button></header>
-    <p v-if="busy" role="status">正在处理…</p>
+    <p v-if="busy" role="status">{{ data && data.total ? "正在提炼 "+data.completed+" / "+data.total+" 组材料…" : "正在读取…" }}</p>
     <p v-if="error" role="alert" class="error">{{ error }} <button v-if="!data" @click="open">重试</button></p>
     <template v-if="data">
-      <p v-if="data.updated" class="muted">摘要已更新，可重新提炼重点。</p>
+      <p v-if="data.updated" class="muted">可根据当前课件和摘要补充重点。</p>
       <p v-if="ready < data.materials.length || !data.materials.length">本次可用摘要 {{ ready }} / {{ data.materials.length }} 份
         <template v-for="m in data.materials" :key="m.id"><RouterLink v-if="!m.ready" :to="{path:'/materials/'+m.id+'/summary',query:{from:'chapters',returnChapter:chapter}}">{{ m.name }} · 去生成摘要</RouterLink></template>
         <RouterLink v-if="!data.materials.length" :to="{query:{tab:'materials'}}">去上传课件</RouterLink>
       </p>
       <div v-if="ready" class="controls">
         <button v-if="!data.cached" class="button secondary" :disabled="busy" @click="generate">用 DeepSeek 提炼并加入</button>
-        <button v-else class="text-button" :disabled="busy" @click="switchMode">{{ raw ? '查看精简推荐' : '查看原始清单' }}</button>
+        <button v-else class="text-button" :disabled="busy" @click="switchMode">{{ raw ? '查看章节重点' : '查看原始清单' }}</button>
         <span class="muted">{{ items?.length ?? 0 }} 条</span>
       </div>
       <p v-if="ready && !items?.length && raw" class="muted">当前摘要没有复习清单，可从正文提炼。</p>
